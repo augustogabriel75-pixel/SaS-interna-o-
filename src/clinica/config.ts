@@ -18,6 +18,7 @@ export const GESTAO_PADRAO: ConfigGestao = {
     aniversario: 'Olá, {tutor}! Hoje é um dia especial: aniversário do(a) *{pet}*! 🎂🐾\nA equipe da {clinica} deseja muita saúde e carinho.',
     cobranca: 'Olá, {tutor}! Aqui é da {clinica}. Consta em aberto o valor de *{valor}* com vencimento em *{data}*. Podemos ajudar com o pagamento?',
   },
+  bloqueios: [],
   termos: [
     { id: 'internacao', titulo: 'Termo de autorização para internação', tipo: 'termo', texto: 'Eu, {tutor}, CPF {cpf}, responsável pelo animal {pet} ({especie}, {raca}), autorizo sua internação na {clinica} e a realização dos procedimentos necessários ao tratamento.\n\nDeclaro que fui informado(a) sobre o estado clínico do animal, os riscos envolvidos e a estimativa de custos, e que me comprometo com o pagamento das despesas da internação.\n\nEm caso de emergência, autorizo a equipe a adotar as medidas necessárias caso não seja possível me contatar.' },
     { id: 'cirurgia', titulo: 'Termo de autorização para anestesia e cirurgia', tipo: 'termo', texto: 'Eu, {tutor}, CPF {cpf}, responsável pelo animal {pet} ({especie}, {raca}), autorizo a realização de anestesia e do procedimento cirúrgico: ______________________________.\n\nFui esclarecido(a) sobre os riscos do procedimento, incluindo complicações anestésicas e óbito, sobre os exames pré-operatórios recomendados e sobre os cuidados pós-operatórios sob minha responsabilidade.' },

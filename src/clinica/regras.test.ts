@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelarVenda, caixaEsperado, clientesSumidos, comissoes, comQuitacao, demonstrativo, documentoValido, finalizarVenda, idadeTexto, lancarNoTicket, lotesVencendo, numero, parcelar, problemasVenda, quitada,
   rankingItens, retornos, saldos, saldosPorLote, somaDias, somaMeses, sugestaoCompra, totalLiquidoItem, totalVenda, type FontesVisita,
+  bloqueioDe, clientesQueMaisGastaram, grupoItem, porExtenso, ticketMedio,
 } from './regras';
 import type { Cliente, Colecoes, ItemVenda, Movimento, Operacao, Pet, Preventivo, Produto, Venda } from './tipos';
 
@@ -164,5 +165,31 @@ describe('financeiro', () => {
   it('curva ABC', () => {
     const v = venda({ itens: [item({ produtoId: 'a', preco: 85 }), item({ produtoId: 'b', preco: 11 }), item({ produtoId: 'c', preco: 4 })] });
     expect(rankingItens([v], HOJE, HOJE).map((x) => x.classe)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('grupos, ticket médio, bloqueios e recibo', () => {
+  const venda = (id: string, data: string, total: number, clienteId?: string, status: Venda['status'] = 'finalizada') => ({ id, data, status, clienteId, clienteNome: clienteId ?? 'Consumidor', desconto: 0, pagamentos: [], itens: [{ id: `${id}-i`, produtoId: 'p', tipo: 'produto', nome: 'x', unidade: 'UN', qtd: 1, preco: total, desconto: 0, custo: 0 }], atendente: '', criadoEm: data }) as Venda;
+  const vendas = [venda('1', '2026-12-01T12:00:00Z', 100, 'a'), venda('2', '2026-12-01T13:00:00Z', 50, 'b'), venda('3', '2026-11-10T12:00:00Z', 30, 'a'), venda('4', '2026-12-02T12:00:00Z', 999, 'b', 'aberta'), venda('5', '2026-12-03T12:00:00Z', 20)];
+  it('separa clínica, pet shop e produto', () => {
+    expect(grupoItem({ tipo: 'produto', categoria: 'Banho e tosa' })).toBe('produto');
+    expect(grupoItem({ tipo: 'servico', categoria: 'Banho e tosa' })).toBe('petshop');
+    expect(grupoItem({ tipo: 'servico', categoria: 'Estética' })).toBe('petshop');
+    expect(grupoItem({ tipo: 'servico', categoria: 'Consultas' })).toBe('clinica');
+  });
+  it('soma só tickets fechados com cliente em quem mais gastou', () => {
+    expect(clientesQueMaisGastaram(vendas, '2026-12-01', '2026-12-31').map((x) => [x.clienteId, x.tickets, x.total])).toEqual([['a', 1, 100], ['b', 1, 50]]);
+  });
+  it('calcula o ticket médio por dia e por mês', () => {
+    expect(ticketMedio(vendas, '2026-11-01', '2026-12-31', 'mes')).toEqual([{ quando: '2026-12', tickets: 3, total: 170, medio: 56.67 }, { quando: '2026-11', tickets: 1, total: 30, medio: 30 }]);
+    expect(ticketMedio(vendas, '2026-12-01', '2026-12-01', 'dia')[0].medio).toBe(75);
+  });
+  it('acha o bloqueio incluindo as pontas', () => {
+    const b = [{ de: '2026-12-24', ate: '2026-12-25' }];
+    expect(['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26'].map((d) => !!bloqueioDe(b, d))).toEqual([false, true, true, false]);
+  });
+  it('escreve valores por extenso', () => {
+    const casos: [number, string][] = [[0, 'zero real'], [1, 'um real'], [0.01, 'um centavo'], [77.9, 'setenta e sete reais e noventa centavos'], [100, 'cem reais'], [485.8, 'quatrocentos e oitenta e cinco reais e oitenta centavos'], [1000, 'mil reais'], [1302.36, 'mil trezentos e dois reais e trinta e seis centavos'], [2100, 'dois mil e cem reais'], [21015, 'vinte e um mil e quinze reais'], [1000000, 'um milhão de reais']];
+    for (const [n, t] of casos) expect(porExtenso(n)).toBe(t);
   });
 });

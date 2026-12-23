@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function textoParaHtml(t: string) {
   return esc(t)
     .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
-    .replace(/_([^_\n]+)_/g, '<i>$1</i>')
+    .replace(/(^|[^_])_([^_\n]+)_(?!_)/gm, '$1<i>$2</i>')
     .replace(/\n/g, '<br>');
 }
 
@@ -27,6 +27,8 @@ export function imprimirDocumento(titulo: string, corpoHtml: string, cfg: Config
   table{width:100%;border-collapse:collapse;margin:6px 0} th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;font-size:12.5px;vertical-align:top} th{background:#f1f5f9}
   .grade{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
   .assin{margin-top:60px;text-align:center} .assin div{border-top:1px solid #0f172a;width:280px;margin:0 auto;padding-top:4px}
+  .via{break-after:page;margin-bottom:40px} .via:last-of-type{break-after:auto;margin-bottom:0} .via h2{text-align:center;margin-bottom:4px} .via .num-via{text-align:center;margin:0 0 12px;color:#475569}
+  .quadro{border:1px solid #64748b;padding:8px 10px;margin-bottom:10px} .quadro h3{margin:0 0 4px} .quadro p{margin:7px 0 0} .prescricao{min-height:260px} .dois{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   footer{margin-top:30px;color:#64748b;font-size:11px;text-align:center}
   @media print{body{padding:12mm}}
 </style></head><body>

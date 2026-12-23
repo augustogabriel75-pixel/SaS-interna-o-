@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BedDouble, ChevronDown, CloudOff, Lock, LogOut, Menu, RefreshCw, Search, X } from 'lucide-react';
+import { BedDouble, Bell, ChevronDown, CloudOff, Lock, LogOut, Menu, RefreshCw, X } from 'lucide-react';
 import { useRota, ir } from './router';
 import { useStore, nomesEquipe } from './store';
 import logoCirculo from './assets/logo-vetclin-circulo.png';
@@ -10,11 +10,11 @@ import { DadosBackup, DadosClinica } from './pages/Configuracoes';
 import { useAuth, PAPEIS, type Permissoes } from './auth';
 import { NUVEM } from './lib/supabase';
 import { Vazio } from './components/ui';
-import { useDados, useLista } from './clinica/dados';
+import { useDados, useMapa } from './clinica/dados';
 import { Cabecalho, CarregandoDados } from './clinica/comum';
-import Inicio from './clinica/telas/Inicio';
+import Inicio, { useAvisos } from './clinica/telas/Inicio';
 import AgendaClinica from './clinica/telas/AgendaClinica';
-import Clientes, { ClienteFicha } from './clinica/telas/Clientes';
+import Clientes, { Animais, CadastroCliente, ClienteFicha } from './clinica/telas/Clientes';
 import PetFicha from './clinica/telas/PetFicha';
 import Atender from './clinica/telas/Atender';
 import Vendas, { VendaPage } from './clinica/telas/Vendas';
@@ -27,41 +27,46 @@ import Importar from './clinica/telas/Importar';
 import ConfigGestao from './clinica/telas/ConfigGestao';
 
 type ItemMenu = { rota: string; rotulo: string; exige?: keyof Permissoes; so?: 'nuvem' | 'local' };
-const MENU: { rotulo: string; itens: ItemMenu[] }[] = [
+/** Mesma ordem e nomes do sistema que a clínica já usava. Grupo sem itens é um link direto. */
+const MENU: { rotulo: string; rota?: string; itens: ItemMenu[] }[] = [
   { rotulo: 'Listar', itens: [
-    { rota: 'clientes', rotulo: 'Clientes e animais' }, { rota: 'vendas', rotulo: 'Tickets', exige: 'vender' }, { rota: 'vendas?status=orcamento', rotulo: 'Orçamentos', exige: 'vender' },
+    { rota: 'clientes', rotulo: 'Clientes e Animais' }, { rota: 'animais', rotulo: 'Animais' }, { rota: 'estoque/itens?ver=clinica', rotulo: 'Serviços Clínica' }, { rota: 'estoque/itens?ver=petshop', rotulo: 'Serviços Pet Shop' }, { rota: 'estoque/itens?ver=produto', rotulo: 'Produtos' },
+    { rota: 'usuarios', rotulo: 'Funcionários', exige: 'admin', so: 'nuvem' }, { rota: 'profissionais', rotulo: 'Funcionários', so: 'local' }, { rota: 'ajustes?ir=modelos', rotulo: 'Modelos de documentos', exige: 'configurar' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedores', exige: 'vender' },
     { rota: 'sumidos', rotulo: 'Clientes sumidos' }, { rota: 'aniversarios', rotulo: 'Aniversariantes' },
   ] },
   { rotulo: 'Cadastros', itens: [
-    { rota: 'clientes?novo=1', rotulo: 'Cliente e animal' }, { rota: 'estoque/itens?novo=1', rotulo: 'Produto ou serviço', exige: 'vender' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedores', exige: 'vender' },
-    { rota: 'importar', rotulo: 'Importar do sistema antigo', exige: 'configurar' },
+    { rota: 'cadastro', rotulo: 'Cliente e Animal' }, { rota: 'estoque/itens?novo=1', rotulo: 'Produto ou Serviço', exige: 'vender' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedor', exige: 'vender' }, { rota: 'importar', rotulo: 'Importar do sistema antigo', exige: 'configurar' },
   ] },
   { rotulo: 'Agendamentos', itens: [{ rota: 'agendamentos', rotulo: 'Agenda' }, { rota: 'retornos', rotulo: 'Vacinas e retornos' }] },
+  { rotulo: 'Relatórios', itens: [
+    { rota: 'retornos', rotulo: 'Vacinas e retornos' }, { rota: 'sumidos', rotulo: 'Clientes sumidos' }, { rota: 'aniversarios', rotulo: 'Aniversariantes' }, { rota: 'financeiro/clientes', rotulo: 'Clientes que mais gastaram', exige: 'gerir' }, { rota: 'financeiro/itens', rotulo: 'Mais vendidos', exige: 'gerir' }, { rota: 'estoque/movimentos', rotulo: 'Movimentações do estoque' }, { rota: 'estoque/validade', rotulo: 'Validade dos produtos' },
+  ] },
+  { rotulo: 'Internação', rota: 'painel', itens: [] },
   { rotulo: 'Estoque', itens: [
-    { rota: 'estoque/itens', rotulo: 'Produtos e serviços' }, { rota: 'compra/nova', rotulo: 'Entrada de mercadoria', exige: 'vender' }, { rota: 'estoque/comprar', rotulo: 'O que comprar', exige: 'vender' },
+    { rota: 'estoque/itens', rotulo: 'Produtos e serviços' }, { rota: 'compra/nova', rotulo: 'Entrada de mercadoria (XML)', exige: 'vender' }, { rota: 'estoque/comprar', rotulo: 'O que comprar', exige: 'vender' },
     { rota: 'estoque/validade', rotulo: 'Validade' }, { rota: 'estoque/movimentos', rotulo: 'Movimentações' }, { rota: 'estoque/compras', rotulo: 'Compras', exige: 'vender' },
   ] },
+  { rotulo: 'Notas', itens: [{ rota: 'notas?tipo=nfce', rotulo: 'NFC-e (produtos)', exige: 'vender' }, { rota: 'notas?tipo=nfse', rotulo: 'NFS-e (serviços)', exige: 'vender' }, { rota: 'ajustes?ir=notas', rotulo: 'Configurações', exige: 'configurar' }] },
   { rotulo: 'Financeiro', itens: [
-    { rota: 'vendas?status=aberta', rotulo: 'Recepção (tickets pendentes)', exige: 'vender' }, { rota: 'venda/nova', rotulo: 'Venda rápida', exige: 'vender' }, { rota: 'caixa', rotulo: 'Caixa', exige: 'vender' },
-    { rota: 'receber', rotulo: 'Contas a receber', exige: 'vender' }, { rota: 'financeiro/pagar', rotulo: 'Contas a pagar', exige: 'gerir' }, { rota: 'notas', rotulo: 'Notas fiscais', exige: 'vender' },
-  ] },
-  { rotulo: 'Relatórios', itens: [
-    { rota: 'financeiro/resumo', rotulo: 'Resultado do mês', exige: 'gerir' }, { rota: 'financeiro/fluxo', rotulo: 'Fluxo de caixa', exige: 'gerir' }, { rota: 'financeiro/comissoes', rotulo: 'Comissões', exige: 'gerir' }, { rota: 'financeiro/itens', rotulo: 'Mais vendidos', exige: 'gerir' },
+    { rota: 'vendas', rotulo: 'Tickets', exige: 'vender' }, { rota: 'vendas?status=aberta', rotulo: 'Recepção (tickets pendentes)', exige: 'vender' }, { rota: 'financeiro/ticket-medio', rotulo: 'Ticket médio', exige: 'gerir' }, { rota: 'financeiro/resumo', rotulo: 'Financeiro Geral', exige: 'gerir' }, { rota: 'caixa', rotulo: 'Caixa', exige: 'vender' },
+    { rota: 'financeiro/pagar', rotulo: 'Contas a pagar', exige: 'gerir' }, { rota: 'receber', rotulo: 'Contas a receber', exige: 'vender' }, { rota: 'financeiro/pagamentos', rotulo: 'Pagamentos recebidos e efetuados', exige: 'gerir' }, { rota: 'financeiro/comissoes', rotulo: 'Comissões de Funcionários', exige: 'gerir' },
+    { rota: 'financeiro/fluxo', rotulo: 'Fluxo de caixa', exige: 'gerir' }, { rota: 'financeiro/grupos', rotulo: 'Relatório Grupo de Contas', exige: 'gerir' }, { rota: 'financeiro/itens?ver=produto', rotulo: 'Financeiro Produtos', exige: 'gerir' }, { rota: 'financeiro/itens?ver=clinica', rotulo: 'Financeiro Serviços Clínica', exige: 'gerir' }, { rota: 'financeiro/itens?ver=petshop', rotulo: 'Financeiro Serviços Pet Shop', exige: 'gerir' },
+    { rota: 'receber?vencidas=1', rotulo: 'Inadimplentes', exige: 'vender' }, { rota: 'vendas?status=orcamento', rotulo: 'Orçamentos', exige: 'vender' },
   ] },
   { rotulo: 'Configurações', itens: [
-    { rota: 'ajustes', rotulo: 'Clínica, notas e mensagens', exige: 'configurar' }, { rota: 'profissionais', rotulo: 'Profissionais', so: 'local' }, { rota: 'usuarios', rotulo: 'Usuários e acessos', exige: 'admin', so: 'nuvem' },
+    { rota: 'inicio', rotulo: 'Início' }, { rota: 'venda/nova', rotulo: 'Venda rápida', exige: 'vender' }, { rota: 'retornos', rotulo: 'Envio de lembretes' }, { rota: 'ajustes?ir=modelos', rotulo: 'Documentos e impressões', exige: 'configurar' }, { rota: 'ajustes', rotulo: 'Dados da Clínica', exige: 'configurar' }, { rota: 'usuarios', rotulo: 'Usuários e acessos', exige: 'admin', so: 'nuvem' },
   ] },
 ];
 
 /** Telas da área de internação: interface própria, separada do restante */
 const INTERNACAO = new Set(['painel', 'agenda', 'internar', 'pacientes', 'paciente', 'calculadoras', 'bulario', 'config', 'equipe', 'admin']);
 const ROTA_EXIGE: Record<string, keyof Permissoes> = { usuarios: 'admin', ajustes: 'configurar', atender: 'atender', vendas: 'vender', venda: 'vender', caixa: 'vender', receber: 'vender', notas: 'vender', compra: 'vender', financeiro: 'gerir', importar: 'configurar' };
-/** Em que menu fica cada tela, para a trilha e o destaque */
+/** Em que menu fica cada tela, para o destaque, e o nome dela na trilha */
 const LUGAR: Record<string, [string, string]> = {
-  clientes: ['Listar', 'Clientes e animais'], cliente: ['Listar', 'Cliente'], pet: ['Listar', 'Ficha do animal'], atender: ['Listar', 'Atendimento'], sumidos: ['Listar', 'Clientes sumidos'], aniversarios: ['Listar', 'Aniversariantes'],
-  importar: ['Cadastros', 'Importar dados'], agendamentos: ['Agendamentos', 'Agenda'], retornos: ['Agendamentos', 'Vacinas e retornos'], estoque: ['Estoque', 'Produtos e serviços'], compra: ['Estoque', 'Entrada de mercadoria'],
-  vendas: ['Financeiro', 'Tickets'], venda: ['Financeiro', 'Ticket'], caixa: ['Financeiro', 'Caixa'], receber: ['Financeiro', 'Contas a receber'], notas: ['Financeiro', 'Notas fiscais'], financeiro: ['Relatórios', 'Financeiro'],
-  ajustes: ['Configurações', 'Clínica'], profissionais: ['Configurações', 'Profissionais'], usuarios: ['Configurações', 'Usuários e acessos'],
+  clientes: ['Listar', 'Clientes'], animais: ['Listar', 'Animais'], cliente: ['Listar', 'Cliente'], pet: ['Listar', 'Animal'], atender: ['Listar', 'Atendimento'], sumidos: ['Listar', 'Clientes sumidos'], aniversarios: ['Listar', 'Aniversariantes'],
+  cadastro: ['Cadastros', 'Cadastro Cliente'], importar: ['Cadastros', 'Importar dados'], agendamentos: ['Agendamentos', 'Agendamentos'], retornos: ['Agendamentos', 'Vacinas e retornos'], estoque: ['Estoque', 'Estoque'], compra: ['Estoque', 'Entrada de mercadoria'],
+  vendas: ['Financeiro', 'Tickets'], venda: ['Financeiro', 'Ticket'], caixa: ['Financeiro', 'Caixa'], receber: ['Financeiro', 'Contas a receber'], notas: ['Notas', 'Notas fiscais'], financeiro: ['Financeiro', 'Financeiro'],
+  ajustes: ['Configurações', 'Dados da Clínica'], profissionais: ['Listar', 'Funcionários'], usuarios: ['Configurações', 'Usuários e acessos'],
 };
 
 export default function App() {
@@ -75,7 +80,9 @@ function AppClinica() {
   const { perfil, pode, sair } = useAuth();
   const { pendentes: pendGestao, sincronizar: sincGestao } = useDados();
   const pendentes = sync.pendentes + pendGestao;
-  const notasErro = useLista('notas').filter((n) => n.status === 'erro').length;
+  const avisos = useAvisos();
+  const pets = useMapa('pets');
+  const clientes = useMapa('clientes');
   const internados = db.pacientes.filter((p) => p.status === 'internado').length;
   const equipe = nomesEquipe(db.config);
   const [celular, setCelular] = useState(false);
@@ -84,7 +91,11 @@ function AppClinica() {
   const barra = useRef<HTMLElement>(null);
   const pagina = partes[0] || 'inicio';
   const lugar = LUGAR[pagina];
-  const menu = MENU.map((g) => ({ ...g, itens: g.itens.filter((m) => (!m.exige || pode[m.exige]) && (!m.so || (m.so === 'nuvem') === NUVEM)) })).filter((g) => g.itens.length);
+  const menu = MENU.map((g) => ({ ...g, itens: g.itens.filter((m) => (!m.exige || pode[m.exige]) && (!m.so || (m.so === 'nuvem') === NUVEM)) })).filter((g) => g.rota || g.itens.length);
+  /** Início / Clientes / Fulano / Animal */
+  const pet = pagina === 'pet' || pagina === 'atender' ? pets.get(partes[1]) : undefined;
+  const dono = clientes.get(pagina === 'cliente' ? partes[1] : pet?.clienteId ?? '');
+  const trilha: [string, string?][] = dono ? [['Clientes', 'clientes'], [dono.nome, `cliente/${dono.id}`], ...(pet ? [[pet.nome, `pet/${pet.id}`] as [string, string]] : [])] : lugar ? [[lugar[1]]] : [];
   const fechar = () => { setAberto(null); setCelular(false); };
 
   useEffect(() => {
@@ -100,9 +111,11 @@ function AppClinica() {
   let conteudo;
   if (ROTA_EXIGE[pagina] && !pode[ROTA_EXIGE[pagina]]) conteudo = <div className="pagina"><Vazio icone={<Lock size={36} />} titulo="Seu nível de acesso não permite abrir esta tela" texto="Fale com o administrador da clínica se precisar desta permissão." acao={<a className="btn btn-primario" href="#/inicio">Voltar ao início</a>} /></div>;
   else switch (pagina) {
-    case 'agendamentos': conteudo = <AgendaClinica />; break;
-    case 'clientes': conteudo = <Clientes key={params.toString()} inicial={params.get('q') ?? ''} cadastrar={!!params.get('novo')} />; break;
-    case 'cliente': conteudo = <ClienteFicha key={partes[1]} id={partes[1]} />; break;
+    case 'agendamentos': conteudo = <AgendaClinica key={params.get('modo')} modoInicial={params.get('modo') ?? undefined} />; break;
+    case 'clientes': conteudo = <Clientes key={params.toString()} params={params} />; break;
+    case 'animais': conteudo = <Animais />; break;
+    case 'cadastro': conteudo = <CadastroCliente />; break;
+    case 'cliente': conteudo = <ClienteFicha key={partes[1]} id={partes[1]} aba={partes[2]} />; break;
     case 'pet': conteudo = <PetFicha key={partes[1]} id={partes[1]} aba={partes[2]} />; break;
     case 'atender': conteudo = <Atender key={partes[1] + params.toString()} petId={partes[1]} editarId={params.get('editar') ?? undefined} agendamentoId={params.get('ag') ?? undefined} tipo={params.get('tipo') ?? undefined} />; break;
     case 'retornos': conteudo = <Retornos />; break;
@@ -111,13 +124,13 @@ function AppClinica() {
     case 'vendas': conteudo = <Vendas key={params.toString()} params={params} />; break;
     case 'venda': conteudo = <VendaPage id={partes[1] ?? 'nova'} params={params} />; break;
     case 'caixa': conteudo = <CaixaTela />; break;
-    case 'receber': conteudo = <div className="pagina"><Cabecalho titulo="Contas a receber" /><Receber /></div>; break;
-    case 'estoque': conteudo = <Estoque key={params.toString()} aba={partes[1]} cadastrar={!!params.get('novo')} />; break;
+    case 'receber': conteudo = <div className="pagina" key={params.toString()}><Cabecalho titulo={params.get('vencidas') ? 'Inadimplentes' : 'Contas a receber'} /><Receber soVencidas={!!params.get('vencidas')} /></div>; break;
+    case 'estoque': conteudo = <Estoque key={params.toString()} aba={partes[1]} cadastrar={!!params.get('novo')} ver={params.get('ver') ?? undefined} />; break;
     case 'compra': conteudo = <CompraNova />; break;
-    case 'notas': conteudo = <Notas />; break;
-    case 'financeiro': conteudo = <Financeiro aba={partes[1]} />; break;
+    case 'notas': conteudo = <Notas key={params.toString()} tipo={params.get('tipo') ?? undefined} />; break;
+    case 'financeiro': conteudo = <Financeiro aba={partes[1]} ver={params.get('ver') ?? undefined} />; break;
     case 'importar': conteudo = <Importar />; break;
-    case 'ajustes': conteudo = <div className="pagina"><Cabecalho titulo="Configurações da clínica" sub="Alas, boxes e o restante da internação ficam nas configurações da área de internação" /><DadosClinica /><ConfigGestao /><DadosBackup /></div>; break;
+    case 'ajustes': conteudo = <div className="pagina"><Cabecalho titulo="Configurações da clínica" sub="Alas, boxes e o restante da internação ficam nas configurações da área de internação" /><DadosClinica /><ConfigGestao key={params.toString()} irPara={params.get('ir') ?? undefined} /><DadosBackup /></div>; break;
     case 'usuarios': conteudo = <Admin />; break;
     case 'profissionais': conteudo = <Equipe />; break;
     default: conteudo = <Inicio />;
@@ -132,20 +145,23 @@ function AppClinica() {
           <div className={`cl-menu ${celular ? 'aberto' : ''}`}>
             <nav aria-label="Menu principal">
               <a className={`cl-item ${!lugar ? 'ativo' : ''}`} href="#/inicio" onClick={fechar}>Início</a>
-              {menu.map((g) => (
+              {menu.map((g) => (g.rota ? <a key={g.rotulo} className="cl-item cl-internacao" href={`#/${g.rota}`} onClick={fechar}><BedDouble size={15} /> {g.rotulo}{internados > 0 && <span className="cl-conta neutra">{internados}</span>}</a> : (
                 <div key={g.rotulo} className="cl-grupo">
-                  <button className={`cl-item ${lugar?.[0] === g.rotulo ? 'ativo' : ''}`} aria-expanded={aberto === g.rotulo} onClick={() => setAberto(aberto === g.rotulo ? null : g.rotulo)}>{g.rotulo}{g.rotulo === 'Financeiro' && notasErro > 0 && <span className="cl-conta" title="Notas com erro">{notasErro}</span>}<ChevronDown size={13} /></button>
-                  {aberto === g.rotulo && <div className="cl-lista">{g.itens.map((m) => <a key={m.rota} href={`#/${m.rota}`} onClick={fechar}>{m.rotulo}{m.rota === 'notas' && notasErro > 0 && <span className="cl-conta">{notasErro}</span>}</a>)}</div>}
+                  <button className={`cl-item ${lugar?.[0] === g.rotulo ? 'ativo' : ''}`} aria-expanded={aberto === g.rotulo} onClick={() => setAberto(aberto === g.rotulo ? null : g.rotulo)}>{g.rotulo}<ChevronDown size={12} /></button>
+                  {aberto === g.rotulo && <div className="cl-lista">{g.itens.map((m) => <a key={m.rota + m.rotulo} href={`#/${m.rota}`} onClick={fechar}>{m.rotulo}</a>)}</div>}
                 </div>
-              ))}
-              <a className="cl-item cl-internacao" href="#/painel" onClick={fechar}><BedDouble size={16} /> Internação{internados > 0 && <span className="cl-conta neutra">{internados}</span>}</a>
+              )))}
+              <div className="cl-grupo">
+                <button className="cl-item cl-sino" aria-label={`Avisos: ${avisos.length}`} aria-expanded={aberto === 'avisos'} onClick={() => setAberto(aberto === 'avisos' ? null : 'avisos')}><Bell size={19} /><span className="cl-conta amarela">{avisos.length}</span></button>
+                {aberto === 'avisos' && <div className="cl-lista cl-avisos">{avisos.map((x) => <a key={x.rota} href={`#/${x.rota}`} onClick={fechar}><x.Icone size={16} className={`txt-${x.tom}`} /><span className="flex1">{x.texto}</span></a>)}{!avisos.length && <p className="muted">Nenhum aviso agora.</p>}</div>}
+              </div>
             </nav>
-            <form className="cl-busca" onSubmit={pesquisar} role="search"><input id="busca-topo" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente ou animal" aria-label="Nome do cliente ou animal" /><button className="btn" type="submit"><Search size={15} /> Pesquisar</button></form>
+            <form className="cl-busca" onSubmit={pesquisar} role="search"><input id="busca-topo" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente ou animal" aria-label="Nome do cliente ou animal" /><button className="btn" type="submit">Pesquisar</button></form>
           </div>
         </div>
       </header>
       <div className="cl-trilha"><div>
-        <span><a href="#/inicio">Início</a>{lugar && <> / {lugar[0]} / <b>{lugar[1]}</b></>}</span>
+        <nav aria-label="Você está em"><a href="#/inicio">Início</a>{trilha.map(([nome, rota], i) => <span key={nome + i}> / {rota && i < trilha.length - 1 ? <a href={`#/${rota}`}>{nome}</a> : nome}</span>)}</nav>
         <span className="cl-usuario">
           {NUVEM && perfil ? <>
             <button className={`cl-sync ${sync.online ? '' : 'txt-perigo'}`} title="Sincronizar agora" onClick={() => { void sincronizar(); void sincGestao(); }}>{sync.online ? <RefreshCw size={13} className={sync.sincronizando ? 'girando' : ''} /> : <CloudOff size={13} />} {!sync.online ? 'Sem internet' : pendentes ? `Enviando ${pendentes}…` : 'Sincronizado'}</button>
@@ -154,7 +170,10 @@ function AppClinica() {
         </span>
       </div></div>
       <main className="cl-conteudo"><CarregandoDados>{conteudo}</CarregandoDados></main>
-      <footer className="cl-rodape">{db.config.clinica}{db.config.endereco && ` • ${db.config.endereco}`}</footer>
+      <footer className="cl-rodape"><div>
+        <section><img src={logoCirculo} alt="" /><b>{db.config.clinica}</b><small>{[db.config.endereco, db.config.telefone].filter(Boolean).join(' • ')}</small></section>
+        {menu.filter((g) => ['Listar', 'Relatórios', 'Configurações'].includes(g.rotulo)).map((g) => <section key={g.rotulo}><h2>{g.rotulo}</h2>{g.itens.slice(0, 6).map((m) => <a key={m.rota + m.rotulo} href={`#/${m.rota}`}>{m.rotulo}</a>)}</section>)}
+      </div></footer>
     </div>
   );
 }

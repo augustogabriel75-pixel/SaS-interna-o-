@@ -34,7 +34,7 @@ export function lerTabela(texto: string): string[][] {
 interface CampoImp { k: string; r: string; sin: string[]; obrigatorio?: boolean }
 const TUTOR: CampoImp[] = [
   { k: 'tutor', r: 'Nome do tutor', sin: ['tutor', 'proprietario', 'cliente', 'nome do cliente', 'nome do proprietario', 'responsavel', 'nome cliente', 'dono'] },
-  { k: 'codigoCliente', r: 'Código do cliente', sin: ['codigo do cliente', 'cod cliente', 'codigo cliente', 'id cliente', 'codigo do proprietario', 'cod proprietario'] },
+  { k: 'codigoCliente', r: 'Código do cliente', sin: ['codigo do cliente', 'cod cliente', 'codigo cliente', 'id cliente', 'codigo do proprietario', 'cod proprietario', 'carteirinha do cliente', 'n carteirinha do cliente', 'nº carteirinha do cliente', 'id do cliente'] },
   { k: 'telefone', r: 'Telefone do tutor', sin: ['celular', 'telefone', 'whatsapp', 'fone', 'tel', 'telefone 1', 'contato', 'telefones'] },
   { k: 'cpf', r: 'CPF do tutor', sin: ['cpf', 'cpf cnpj', 'cpf/cnpj', 'documento', 'cnpj'] },
 ];
@@ -54,9 +54,11 @@ const PET: CampoImp[] = [
 export const CAMPOS: Record<TipoImportacao, CampoImp[]> = {
   clientes: [
     { k: 'nome', r: 'Nome', sin: ['nome', 'nome completo', ...TUTOR[0].sin], obrigatorio: true },
-    { k: 'codigo', r: 'Código no sistema antigo', sin: ['codigo', 'cod', 'id', ...TUTOR[1].sin] },
+    { k: 'codigo', r: 'Código no sistema antigo', sin: ['codigo', 'cod', 'id', 'carteirinha', ...TUTOR[1].sin] },
     TUTOR[2],
-    { k: 'telefone2', r: 'Outro telefone', sin: ['telefone 2', 'telefone residencial', 'fone 2', 'telefone comercial', 'celular 2', 'outro telefone', 'telefone fixo'] },
+    { k: 'telefone2', r: 'Outro celular', sin: ['celular 2', 'celular secundario', 'celular (secundario)', 'telefone 2', 'fone 2', 'outro telefone', 'telefone comercial'] },
+    { k: 'telefoneFixo', r: 'Telefone fixo', sin: ['telefone fixo', 'telefone residencial', 'telefone', 'fone'] },
+    { k: 'rg', r: 'RG', sin: ['rg', 'identidade', 'rg ie'] },
     { k: 'email', r: 'E-mail', sin: ['email', 'e-mail', 'e mail'] },
     TUTOR[3],
     { k: 'nascimento', r: 'Nascimento', sin: ['nascimento', 'data de nascimento', 'dt nascimento', 'data nascimento', 'aniversario'] },
@@ -72,7 +74,7 @@ export const CAMPOS: Record<TipoImportacao, CampoImp[]> = {
     PET[0], PET[1], PET[2], PET[3],
   ],
   pets: [{ ...PET[0], sin: [...PET[0].sin, 'nome'], obrigatorio: true }, ...TUTOR, ...PET.slice(1, 4), { ...PET[4], sin: [...PET[4].sin, 'nascimento', 'data de nascimento', 'data nascimento', 'dt nascimento'] }, ...PET.slice(5),
-    { k: 'codigo', r: 'Código do animal', sin: ['codigo', 'cod', 'id', 'codigo do animal', 'cod animal', 'ficha', 'prontuario'] }, { k: 'obs', r: 'Observações', sin: ['observacao', 'observacoes', 'obs'] }],
+    { k: 'codigo', r: 'Código do animal', sin: ['codigo', 'cod', 'id', 'codigo do animal', 'cod animal', 'ficha', 'prontuario', 'carteirinha', 'carteirinha do animal', 'n carteirinha do animal', 'nº carteirinha do animal', 'id do animal', 'id animal'] }, { k: 'obs', r: 'Observações', sin: ['observacao', 'observacoes', 'obs'] }],
   produtos: [
     { k: 'nome', r: 'Nome', sin: ['nome', 'produto', 'descricao', 'servico', 'item', 'nome do produto'], obrigatorio: true },
     { k: 'tipo', r: 'Tipo (produto/serviço)', sin: ['tipo'] },
@@ -155,8 +157,8 @@ export function adivinharRetorno(nome: string, categoria = ''): { tipo: TipoReto
   if (/vermifug|drontal|milbemax|endogard|canex|vermivet|chemital|panacur/.test(n)) return { tipo: 'vermifugo', grupo: 'Vermífugo', dias: 90 };
   const vac = (grupo: string) => ({ tipo: 'vacina' as const, grupo, dias: 365 });
   if (/antirr|raiva/.test(n)) return vac('Antirrábica');
-  if (/\bv ?(8|10|11|12)\b|polivalente|multipla canina|vanguard|octupla|decupla/.test(n)) return vac('Múltipla canina (V8/V10)');
-  if (/\bv ?(3|4|5)\b|triplice felina|quadrupla|quintupla|multipla felina/.test(n)) return vac('Múltipla felina (V3/V4/V5)');
+  if (/\bv ?(8|10|11|12)\b|polivalente|multipla canina|vanguard|dhppi|octupla|decupla/.test(n)) return vac('Múltipla canina (V8/V10)');
+  if (/\bv ?(3|4|5)\b|triplice felina|quadrupla|quintupla|multipla felina|feline|felv/.test(n)) return vac('Múltipla felina (V3/V4/V5)');
   if (/gripe|tosse dos canis|bordetella|bronchi|kc\b/.test(n)) return vac('Gripe canina');
   if (/giardia/.test(n)) return vac('Giárdia');
   if (/leish/.test(n)) return vac('Leishmaniose');
@@ -235,7 +237,7 @@ export function montarImportacao(tipo: TipoImportacao, linhas: string[][], mapa:
       const achado = acharCliente(nome, v('codigo'), v('telefone'), v('cpf'));
       if (achado === 'ambiguo') return falhou(`Já existe mais de um cliente chamado ${nome}`);
       const campos: Partial<Cliente> = {
-        telefone: v('telefone'), telefone2: v('telefone2'), email: v('email').toLowerCase(), cpfCnpj: v('cpf'), nascimento: lerData(v('nascimento')), cep: v('cep'), logradouro: arrumarNome(v('logradouro')), numero: v('numero'),
+        telefone: v('telefone'), telefone2: v('telefone2'), telefoneFixo: v('telefoneFixo'), rg: v('rg'), email: v('email').toLowerCase(), cpfCnpj: v('cpf'), nascimento: lerData(v('nascimento')), cep: v('cep'), logradouro: arrumarNome(v('logradouro')), numero: v('numero'),
         complemento: v('complemento'), bairro: arrumarNome(v('bairro')), cidade: arrumarNome(v('cidade')), uf: v('uf').toUpperCase().slice(0, 2), ultimaVisitaAntiga: lerData(v('ultimaVisita')), obs: v('obs'), codigoAntigo: v('codigo'),
       };
       const cheios = Object.fromEntries(Object.entries(campos).filter(([, x]) => x)) as Partial<Cliente>;

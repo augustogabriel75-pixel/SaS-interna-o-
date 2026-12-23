@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Download, ExternalLink, Plus, Printer, RefreshCw, Save, Search, Send, ShoppingCart, Trash2, Undo2, X } from 'lucide-react';
+import { Ban, Check, CheckCircle2, Download, ExternalLink, Plus, Printer, RefreshCw, Save, Search, Send, ShoppingCart, Trash2, Undo2, X } from 'lucide-react';
 import { usePode } from '../../auth';
 import { useStore } from '../../store';
 import { Badge, Campo, Chips, Modal, Vazio, useConfirmar, useToast } from '../../components/ui';
@@ -10,7 +10,7 @@ import { imprimirDocumento, imprimirTermica, textoParaHtml } from '../../utils/i
 import type { Config } from '../../types';
 import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { baixarCsv, BotaoZap, BuscaProduto, Cabecalho, FORMAS, mesAtual, Num, opcoes, SeletorCliente, SelProfissional, SITUACAO, STATUS_NOTA, useCaixaAberto, useLimite, useUsuario } from '../comum';
-import { cancelarVenda, comQuitacao, dia, finalizarVenda, fmtDia, moeda, novoId, parcelar, problemasVenda, quitada, r2, recebido, saldos, saldoVenda, situacaoVenda, soma, somaDias, somaMeses, subtotal, totalItem, totalVenda, type SituacaoVenda } from '../regras';
+import { cancelarVenda, comQuitacao, dia, finalizarVenda, fmtDia, moeda, novoId, parcelar, problemasVenda, quitada, r2, recebido, saldos, saldoVenda, situacaoVenda, soma, somaDias, somaMeses, subtotal, totalItem, totalVenda, type SituacaoVenda, grupoItem, GRUPOS_ITEM, type GrupoItem } from '../regras';
 import type { Cliente, ConfigGestao, FormaPagamento, ItemVenda, Nota, Pagamento, Pet, Produto, Venda } from '../tipos';
 
 const A_PRAZO: FormaPagamento[] = ['crediario', 'boleto'];
@@ -79,18 +79,36 @@ export default function Vendas({ params }: { params: URLSearchParams }) {
   );
 }
 
+/** Tabela completa para escolher sem digitar */
+function ListaItens({ grupo, setGrupo, saldo, noTicket, onAdicionar, onFechar }: { grupo: GrupoItem; setGrupo: (g: GrupoItem) => void; saldo: Map<string, number>; noTicket: ItemVenda[]; onAdicionar: (p: Produto) => void; onFechar: () => void }) {
+  const [q, setQ] = useState('');
+  const todos = useLista('produtos');
+  const itens = todos.filter((p) => p.ativo && grupoItem(p) === grupo && normalizar(`${p.nome} ${p.categoria}`).includes(normalizar(q))).sort((a, b) => a.nome.localeCompare(b.nome));
+  const { visiveis, mais } = useLimite(itens, 60);
+  return (
+    <Modal aberto largo onFechar={onFechar} titulo="Lista de serviços e produtos" rodape={<><span className="flex1" /><button className="btn btn-primario" onClick={onFechar}>Concluir</button></>}>
+      <div className="aba-conteudo">
+        <Chips<GrupoItem> permitirLimpar={false} valor={grupo} onChange={(x) => x && setGrupo(x)} opcoes={opcoes(GRUPOS_ITEM)} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrar" aria-label="Filtrar a lista" />
+        {itens.length ? <table className="tabela tabela-compacta"><thead><tr><th>Nome</th><th className="num">Preço</th><th className="num">Estoque</th><th /></tr></thead><tbody>{visiveis.map((p) => { const n = soma(noTicket.filter((i) => i.produtoId === p.id).map((i) => i.qtd)); return <tr key={p.id}><td>{p.nome}<small className="bloco muted">{p.categoria}</small></td><td className="num">{moeda(p.preco)}</td><td className="num">{p.controlaEstoque ? (saldo.get(p.id) ?? 0).toLocaleString('pt-BR') : '—'}</td><td><button className="btn btn-sm btn-sucesso" aria-label={`Adicionar ${p.nome}`} onClick={() => onAdicionar(p)}><Plus size={14} /> {n ? `Adicionar (${n.toLocaleString('pt-BR')})` : 'Adicionar'}</button></td></tr>; })}</tbody></table> : <p className="aviso-vazio">Nada encontrado neste grupo.</p>}
+        {mais}
+      </div>
+    </Modal>
+  );
+}
+
 export const itemDe = (p: Produto, extra: Partial<ItemVenda> = {}): ItemVenda => ({ id: novoId(), produtoId: p.id, tipo: p.tipo, nome: p.nome, unidade: p.unidade, qtd: 1, preco: p.preco, desconto: 0, custo: p.custo, comissaoPct: p.comissaoPct || undefined, ...extra });
 
 export function VendaPage({ id, params }: { id: string; params: URLSearchParams }) {
   const { carregado } = useDados();
   const existente = useMapa('vendas').get(id);
-  if (id === 'nova') return <Editor key={params.toString()} clienteId={params.get('cliente') ?? undefined} petId={params.get('pet') ?? undefined} />;
+  if (id === 'nova') return <Editor key={params.toString()} clienteId={params.get('cliente') ?? undefined} petId={params.get('pet') ?? undefined} orcamento={!!params.get('orcamento')} />;
   if (!existente) return <div className="pagina">{carregado ? <Vazio titulo="Ticket não encontrado" acao={<a className="btn btn-primario" href="#/vendas">Ver tickets</a>} /> : <p className="muted">Carregando…</p>}</div>;
   return existente.status === 'aberta' || existente.status === 'orcamento' ? <Editor key={id} existente={existente} receber={!!params.get('receber')} /> : <Fechada v={existente} />;
 }
 
 /** Ticket em edição. Dentro da ficha (`naFicha`) o cliente e o animal já estão escolhidos. */
-export function Editor({ existente, clienteId, petId, naFicha, receber, onNovo }: { existente?: Venda; clienteId?: string; petId?: string; naFicha?: boolean; receber?: boolean; onNovo?: () => void }) {
+export function Editor({ existente, clienteId, petId, naFicha, receber, orcamento, onNovo }: { orcamento?: boolean; existente?: Venda; clienteId?: string; petId?: string; naFicha?: boolean; receber?: boolean; onNovo?: () => void }) {
   const { gravar } = useDados();
   const { db } = useStore();
   const toast = useToast();
@@ -102,11 +120,15 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, onNovo }
   const todosPets = useLista('pets');
   const movimentos = useLista('movimentos');
   const sal = useMemo(() => saldos(movimentos), [movimentos]);
+  const unicos = clienteId ? todosPets.filter((p) => p.clienteId === clienteId && !p.obitoEm) : [];
   const [v, setV] = useState<Venda>(() => existente ?? {
     id: novoId(), clienteId, clienteNome: clientes.get(clienteId ?? '')?.nome ?? 'Consumidor',
-    petId, data: new Date().toISOString(), status: 'aberta', itens: [], desconto: 0, pagamentos: [], atendente: eu, criadoEm: new Date().toISOString(),
+    // cliente com um animal só: já vai no nome dele
+    petId: petId ?? (unicos.length === 1 ? unicos[0].id : undefined), data: new Date().toISOString(), status: 'aberta', itens: [], desconto: 0, pagamentos: [], atendente: eu, criadoEm: new Date().toISOString(),
   });
   const [sujo, setSujo] = useState(false);
+  const [grupo, setGrupo] = useState<GrupoItem>(naFicha ? 'clinica' : 'produto');
+  const [lista, setLista] = useState(false);
   const [pagar, setPagar] = useState(!!receber && !!existente?.itens.length);
   const [enviado, setEnviado] = useState<'aberta' | 'orcamento' | null>(null);
   const gravado = useMapa('vendas').get(v.id);
@@ -162,14 +184,20 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, onNovo }
   const conteudo = (
     <>
       {naFicha ? <h2>Financeiro - {existente ? `Ticket nº ${numero ?? '…'} (pendente)` : 'Registrar ticket'}</h2> : (
-        <Cabecalho titulo={existente ? `${v.status === 'orcamento' ? 'Orçamento' : 'Ticket'} nº ${numero ?? '…'}` : 'Venda rápida'} sub={v.internacaoId ? 'Conta de internação' : sujo && existente ? 'Alterações ainda não salvas' : undefined}>
+        <Cabecalho titulo={existente ? `${v.status === 'orcamento' ? 'Orçamento' : 'Ticket'} nº ${numero ?? '…'}` : orcamento ? 'Fazer orçamento' : 'Venda rápida'} sub={v.internacaoId ? 'Conta de internação' : sujo && existente ? 'Alterações ainda não salvas' : undefined}>
           {existente && <button className="btn-icone perigo" onClick={excluir} aria-label="Excluir ticket" title="Excluir ticket"><Trash2 size={18} /></button>}
           {existente && <button className="btn btn-secundario" onClick={() => imprimirVenda(doc, cliente, pets, db.config)}><Printer size={16} /> Folha A4</button>}
           {existente && <button className="btn btn-secundario" onClick={() => imprimirCupom(doc, pets, db.config)}><Printer size={16} /> Térmica</button>}
         </Cabecalho>)}
       {!naFicha && <div className="campo"><span className="campo-rotulo">Cliente e animal <small className="muted">(opcional na venda rápida paga na hora)</small></span>
         <SeletorCliente clienteId={v.clienteId} petId={v.petId} onChange={(c, p) => set({ clienteId: c?.id, clienteNome: c?.nome ?? 'Consumidor', petId: p?.id, itens: v.clienteId === c?.id ? v.itens : v.itens.map((i) => ({ ...i, petId: undefined })) })} /></div>}
-      <div className="campo"><span className="campo-rotulo">Adicionar serviço ou produto</span><BuscaProduto onEscolher={addProduto} autoFocus={!existente} /></div>
+      {naFicha && !petId && pets.length > 0 && <Campo rotulo="Animal"><select id="tk-animal" value={v.petId ?? ''} onChange={(e) => set({ petId: e.target.value || undefined })}><option value="">Nenhum em especial</option>{pets.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Campo>}
+      <div className="grupos-item" role="radiogroup" aria-label="O que buscar">
+        {(Object.entries(GRUPOS_ITEM) as [GrupoItem, string][]).map(([k, r]) => <button key={k} type="button" role="radio" aria-checked={grupo === k} className={grupo === k ? 'ativo' : ''} onClick={() => setGrupo(k)}><span>{grupo === k && <Check size={20} strokeWidth={3.5} />}</span>{r}</button>)}
+        <button type="button" className="btn btn-escuro" onClick={() => setLista(true)}>Exibir lista de serviços/produtos</button>
+      </div>
+      <div className="campo"><span className="campo-rotulo titulo-busca">Buscar</span><BuscaProduto grupo={grupo} onEscolher={addProduto} placeholder="Digite para buscar" autoFocus={!existente} /></div>
+      {lista && <ListaItens grupo={grupo} setGrupo={setGrupo} saldo={sal} noTicket={v.itens} onAdicionar={addProduto} onFechar={() => setLista(false)} />}
       <div className="tabela-wrap"><table className="tabela tabela-itens"><thead><tr><th>Serviço / produto</th><th>Quantidade</th><th>Valor (R$)</th><th>Desconto (R$)</th><th className="num">Total</th><th>Gerenciar</th></tr></thead><tbody>
         {v.itens.map((i) => {
           const p = produtos.get(i.produtoId);
@@ -178,8 +206,8 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, onNovo }
             <tr key={i.id} className="item-venda">
               <td className="iv-nome"><b>{i.nome}</b>
                 {(falta || !!p?.recorrenciaDias) && <small className="bloco muted">{falta && <span className="txt-perigo">Estoque: {(sal.get(i.produtoId) ?? 0).toLocaleString('pt-BR')} </span>}{p?.recorrenciaDias ? `Avisa retorno em ${p.recorrenciaDias} dias` : ''}</small>}
-                {((pets.length > 1 && !naFicha) || i.tipo === 'servico' || !!i.comissaoPct) && <div className="iv-extra">
-                  {pets.length > 1 && !naFicha && <select aria-label="Pet do item" value={i.petId ?? ''} onChange={(e) => setItem(i.id, { petId: e.target.value || undefined })}><option value="">{pets.find((x) => x.id === v.petId)?.nome ?? 'Qual animal?'}</option>{pets.filter((x) => x.id !== v.petId).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
+                {((pets.length > 1 && !(naFicha && petId)) || i.tipo === 'servico' || !!i.comissaoPct) && <div className="iv-extra">
+                  {pets.length > 1 && !(naFicha && petId) && <select aria-label="Pet do item" value={i.petId ?? ''} onChange={(e) => setItem(i.id, { petId: e.target.value || undefined })}><option value="">{pets.find((x) => x.id === v.petId)?.nome ?? 'Qual animal?'}</option>{pets.filter((x) => x.id !== v.petId).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
                   {(i.tipo === 'servico' || !!i.comissaoPct) && <SelProfissional valor={i.profissional} onChange={(x) => setItem(i.id, { profissional: x })} vazio="Feito por" />}
                 </div>}
               </td>
@@ -202,14 +230,14 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, onNovo }
         </div>
       </div>
       <div className="acoes">
-        {existente?.status === 'aberta' && !naFicha ? <>
+        {orcamento ? null : existente?.status === 'aberta' && !naFicha ? <>
           <button className="btn btn-sucesso" disabled={!v.itens.length} onClick={() => setPagar(true)}><CheckCircle2 size={17} /> Receber {moeda(total)}</button>
           <button className="btn btn-primario" onClick={() => salvar('aberta')}><Save size={16} /> Salvar ticket</button>
         </> : <>
           <button className="btn btn-sucesso" onClick={() => salvar('aberta')}><Send size={16} /> Registrar ticket e enviar ao caixa</button>
           <button className="btn btn-primario" disabled={!v.itens.length} onClick={() => setPagar(true)}><CheckCircle2 size={17} /> Receber agora</button>
         </>}
-        <button className="btn btn-secundario" onClick={() => salvar('orcamento')}>Salvar como orçamento</button>
+        <button className={`btn ${orcamento ? 'btn-sucesso' : 'btn-secundario'}`} onClick={() => salvar('orcamento')}>Salvar como orçamento</button>
       </div>
       {g.fiscal.ativo && g.fiscal.autoProduto && <small className="muted">A nota fiscal dos produtos sai sozinha quando todos os pagamentos forem marcados como recebidos.</small>}
       {pagar && <Pagamentos v={v} onFechar={() => setPagar(false)} />}

@@ -502,7 +502,7 @@ begin
 end $$;
 
 -- ───────── Arquivos do prontuário (exames, raio-X, fotos)
-insert into storage.buckets (id, name, public, file_size_limit) values ('anexos', 'anexos', false, 20971520) on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit) values ('anexos', 'anexos', false, 52428800) on conflict (id) do update set file_size_limit = excluded.file_size_limit;
 drop policy if exists anexos_ler on storage.objects;
 create policy anexos_ler on storage.objects for select to authenticated using (bucket_id = 'anexos' and public.usuario_ativo());
 drop policy if exists anexos_enviar on storage.objects;

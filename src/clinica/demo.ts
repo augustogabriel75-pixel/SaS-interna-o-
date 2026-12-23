@@ -23,6 +23,9 @@ export function carregarDemo(banco: Banco) {
     pet('thor', 'mariana', 'Thor', 'canina', 'Golden Retriever', 'macho', ha(2200), 32.4), pet('luna', 'rafael', 'Luna', 'felina', 'SRD', 'femea', ha(1480), 4.2), pet('mel', 'joao', 'Mel', 'canina', 'SRD', 'femea', ha(125), 5.8, false), pet('pipoca', 'claudia', 'Pipoca', 'canina', 'Shih-tzu', 'femea', ha(3300), 6.1),
     pet('bob', 'beatriz', 'Bob', 'canina', 'Labrador', 'macho', ha(1095), 28), pet('nina', 'beatriz', 'Nina', 'felina', 'Siamês', 'femea', ha(730), 3.9), pet('rex', 'marcos', 'Rex', 'canina', 'Pastor Alemão', 'macho', ha(2600), 34), pet('amora', 'helena', 'Amora', 'canina', 'Poodle', 'femea', ha(1500), 5.2), pet('fred', 'paulo', 'Fred', 'canina', 'Bulldog Francês', 'macho', ha(900), 12.5), pet('kiwi', 'livia', 'Kiwi', 'ave', 'Calopsita', 'macho', ha(600), 0.1, false),
   ];
+  // carteirinha: o número que o cliente e o animal tinham no sistema antigo
+  clientes.forEach((c, i) => { c.codigoAntigo = String(1001 + i); });
+  pets.forEach((p, i) => { p.codigoAntigo = String(2001 + i); });
   const prod = (id: string, nome: string, categoria: string, custo: number, preco: number, minimo = 0, extra: Partial<Produto> = {}): Produto => {
     const r = adivinharRetorno(nome, categoria);
     return { id: `demo-i-${id}`, tipo: 'produto', nome, categoria, unidade: 'UN', custo, preco, controlaEstoque: true, estoqueMinimo: minimo, recorrenciaDias: r?.dias, tipoRetorno: r?.tipo, grupoRetorno: r?.grupo, fiscal: { ncm: categoria === 'Rações' ? '23091000' : '30049099' }, ativo: true, criadoEm: iso(ha(400)), ...extra };

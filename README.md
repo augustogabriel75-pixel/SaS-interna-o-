@@ -12,7 +12,9 @@ Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, 
 | Módulo | O que faz |
 | --- | --- |
 | **Clientes e pets** | Cadastro, ficha com consumo, dívidas e histórico; prontuário, peso, exames e arquivos. |
-| **Agenda** | Dia ou semana por profissional, recorrência, conflito de horário, confirmação por WhatsApp. |
+| **Agenda** | Mês, semana ou dia, filtros por funcionário, tipo e retorno de vacina, datas bloqueadas, recorrência, conflito de horário, confirmação por WhatsApp. |
+| **Ficha do cliente** | Animais, ticket, financeiro, orçamento, anotações, recibo e cadastro completo em abas. |
+| **Receituário** | Receita comum ou controlada (duas vias), pedidos de exame, termos e atestados com modelos e texto formatado. |
 | **Atendimento** | Consulta com exame físico, diagnósticos, conduta e retorno; receitas, atestados e termos para imprimir. |
 | **Vacinas e retornos** | Vender ou aplicar vacina, vermífugo, carrapaticida, ração etc. já agenda o próximo aviso. Quando o pet renova, o aviso antigo some. |
 | **Clientes sumidos** | Quem não vem há 60, 90, 180 dias ou mais, com mensagem pronta no WhatsApp. |

@@ -5,7 +5,7 @@ import { Badge, Campo } from '../components/ui';
 import { linkWhatsApp } from '../utils/format';
 import { normalizar } from '../data/diagnosticos';
 import { useDados, useLista, useMapa } from './dados';
-import { agrupar, dia, moeda, numero, saldos, somaMeses, type SituacaoVenda } from './regras';
+import { agrupar, dia, grupoItem, moeda, numero, saldos, somaMeses, type GrupoItem, type SituacaoVenda } from './regras';
 import type { Cliente, EspeciePet, FormaPagamento, Nota, Pet, Produto, StatusAgenda, TipoAgenda, TipoRetorno } from './tipos';
 import { ClienteForm } from './Cadastros';
 
@@ -126,7 +126,7 @@ export function useBuscaClientes(q: string, limite = 8) {
     const porCliente = agrupar(pets, (p) => p.clienteId);
     return clientes.map((cliente) => {
       const meus = porCliente.get(cliente.id) ?? [];
-      return { cliente, pets: meus, texto: normalizar(`${cliente.nome} ${meus.map((p) => p.nome).join(' ')} ${cliente.email ?? ''}`), num: `${cliente.telefone} ${cliente.telefone2 ?? ''} ${cliente.cpfCnpj ?? ''} ${meus.map((p) => p.microchip ?? '').join(' ')}`.replace(/[^\d ]/g, '') };
+      return { cliente, pets: meus, texto: normalizar(`${cliente.nome} ${meus.map((p) => p.nome).join(' ')} ${cliente.email ?? ''}`), num: `${cliente.telefone} ${cliente.telefone2 ?? ''} ${cliente.telefoneFixo ?? ''} ${cliente.cpfCnpj ?? ''} ${cliente.codigoAntigo ?? ''} ${meus.map((p) => `${p.microchip ?? ''} ${p.codigoAntigo ?? ''}`).join(' ')}`.replace(/[^\d ]/g, '') };
     }).sort((a, b) => a.cliente.nome.localeCompare(b.cliente.nome));
   }, [clientes, pets]);
   return useMemo(() => {
@@ -184,7 +184,7 @@ export function SeletorCliente({ clienteId, petId, onChange, semPet, autoFocus }
 }
 
 /** Busca de produto por nome, código ou leitor de código de barras (Enter escolhe o primeiro) */
-export function BuscaProduto({ onEscolher, tipo, placeholder = 'Produto, serviço ou código de barras', autoFocus }: { onEscolher: (p: Produto) => void; tipo?: Produto['tipo']; placeholder?: string; autoFocus?: boolean }) {
+export function BuscaProduto({ onEscolher, tipo, grupo, placeholder = 'Produto, serviço ou código de barras', autoFocus }: { onEscolher: (p: Produto) => void; tipo?: Produto['tipo']; grupo?: GrupoItem; placeholder?: string; autoFocus?: boolean }) {
   const produtos = useLista('produtos');
   const movimentos = useLista('movimentos');
   const sal = useMemo(() => saldos(movimentos), [movimentos]);
@@ -194,9 +194,12 @@ export function BuscaProduto({ onEscolher, tipo, placeholder = 'Produto, serviç
     const t = normalizar(q).split(/\s+/).filter(Boolean);
     const exato = q.trim() && produtos.find((p) => p.ativo && (!tipo || p.tipo === tipo) && (p.codigoBarras === q.trim() || p.codigo === q.trim()));
     if (exato) return [exato];
-    return produtos.filter((p) => p.ativo && (!tipo || p.tipo === tipo)).map((p) => [p, normalizar(p.nome + ' ' + p.categoria)] as const).filter(([, n]) => t.every((x) => n.includes(x)))
-      .sort((a, b) => a[0].nome.localeCompare(b[0].nome)).slice(0, 10).map(([p]) => p);
-  }, [produtos, q, tipo]);
+    const todos = produtos.filter((p) => p.ativo && (!tipo || p.tipo === tipo)).map((p) => [p, normalizar(p.nome + ' ' + p.categoria)] as const).filter(([, n]) => t.every((x) => n.includes(x)))
+      .sort((a, b) => a[0].nome.localeCompare(b[0].nome)).map(([p]) => p);
+    // se não há nada no grupo marcado, mostra o que existe nos outros
+    const doGrupo = grupo ? todos.filter((p) => grupoItem(p) === grupo) : todos;
+    return (doGrupo.length || !t.length ? doGrupo : todos).slice(0, 10);
+  }, [produtos, q, tipo, grupo]);
   const escolher = (p: Produto) => { onEscolher(p); setQ(''); setAberto(false); };
   return (
     <div className="combo">

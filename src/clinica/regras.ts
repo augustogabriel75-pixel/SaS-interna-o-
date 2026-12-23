@@ -453,3 +453,63 @@ export function documentoValido(d: string) {
   if (n.length === 14) return dv(n.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === +n[12] && dv(n.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === +n[13];
   return false;
 }
+
+// ───────── Serviços da clínica, do pet shop e produtos
+export type GrupoItem = 'clinica' | 'produto' | 'petshop';
+export const GRUPOS_ITEM: Record<GrupoItem, string> = { clinica: 'Serviços clínica', produto: 'Produtos', petshop: 'Serviços pet shop' };
+export function grupoItem(p: Pick<Produto, 'tipo' | 'categoria' | 'tipoRetorno'>): GrupoItem {
+  if (p.tipo === 'produto') return 'produto';
+  return p.tipoRetorno === 'banho' || /banho|tosa|pet ?shop|estetica|hotel|creche|taxi/.test(normalizar(p.categoria)) ? 'petshop' : 'clinica';
+}
+
+/** Quem mais gastou no período, pela data da venda */
+export function clientesQueMaisGastaram(vendas: Venda[], de: string, ate: string) {
+  const m = new Map<string, { clienteId: string; nome: string; tickets: number; total: number }>();
+  for (const v of vendas) {
+    if (v.status !== 'finalizada' || !v.clienteId || !dentro(v.data, de, ate)) continue;
+    const x = m.get(v.clienteId) ?? { clienteId: v.clienteId, nome: v.clienteNome, tickets: 0, total: 0 };
+    x.tickets++;
+    x.total = r2(x.total + totalVenda(v));
+    m.set(v.clienteId, x);
+  }
+  return [...m.values()].sort((a, b) => b.total - a.total);
+}
+
+/** Tickets fechados agrupados por mês (AAAA-MM) ou por dia */
+export function ticketMedio(vendas: Venda[], de: string, ate: string, por: 'mes' | 'dia') {
+  const m = new Map<string, { quando: string; tickets: number; total: number }>();
+  for (const v of vendas) {
+    if (v.status !== 'finalizada' || !dentro(v.data, de, ate)) continue;
+    const quando = por === 'mes' ? dia(v.data).slice(0, 7) : dia(v.data);
+    const x = m.get(quando) ?? { quando, tickets: 0, total: 0 };
+    x.tickets++;
+    x.total = r2(x.total + totalVenda(v));
+    m.set(quando, x);
+  }
+  return [...m.values()].map((x) => ({ ...x, medio: r2(x.total / x.tickets) })).sort((a, b) => b.quando.localeCompare(a.quando));
+}
+
+export const bloqueioDe = <B extends { de: string; ate: string }>(bloqueios: B[], d: string) => bloqueios.find((b) => d >= b.de && d <= b.ate);
+
+/** Valor em reais escrito por extenso, para recibos */
+export function porExtenso(valor: number): string {
+  const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  const ate999 = (n: number): string => {
+    if (n === 100) return 'cem';
+    const r = n % 100;
+    return [C[Math.floor(n / 100)], r < 20 ? U[r] : [D[Math.floor(r / 10)], U[r % 10]].filter(Boolean).join(' e ')].filter(Boolean).join(' e ');
+  };
+  const inteiro = (n: number): string => {
+    if (n < 1000) return ate999(n);
+    if (n >= 1_000_000) { const mi = Math.floor(n / 1_000_000); const r = n % 1_000_000; return `${inteiro(mi)} ${mi === 1 ? 'milhão' : 'milhões'}${r ? `${r < 100 || (r < 1000 && r % 100 === 0) ? ' e' : ','} ${inteiro(r)}` : ' de'}`; }
+    const mil = Math.floor(n / 1000);
+    const r = n % 1000;
+    return `${mil === 1 ? 'mil' : `${ate999(mil)} mil`}${r ? `${r < 100 || r % 100 === 0 ? ' e' : ''} ${ate999(r)}` : ''}`;
+  };
+  const cent = Math.round(Math.abs(valor) * 100);
+  const [reais, c] = [Math.floor(cent / 100), cent % 100];
+  const partes = [reais && `${inteiro(reais)} ${reais === 1 ? 'real' : 'reais'}`, c && `${ate999(c)} ${c === 1 ? 'centavo' : 'centavos'}`].filter(Boolean);
+  return partes.join(' e ') || 'zero real';
+}

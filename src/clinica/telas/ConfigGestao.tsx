@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { NUVEM, supabase } from '../../lib/supabase';
 import { useStore } from '../../store';
@@ -9,7 +9,8 @@ import { Num } from '../comum';
 import { documentoValido, novoId } from '../regras';
 import type { ConfigFiscal, ConfigGestao as CG, TipoDocumento } from '../tipos';
 
-export default function ConfigGestao() {
+export default function ConfigGestao({ irPara }: { irPara?: string }) {
+  useEffect(() => { if (irPara) document.getElementById(`cfg-${irPara}`)?.scrollIntoView(); }, [irPara]);
   const { atualizar } = useStore();
   const g = useGestao();
   // grava sempre a configuração completa: o servidor lê estes campos direto do banco
@@ -24,13 +25,14 @@ export default function ConfigGestao() {
         {num('Agenda abre às (hora)', 'horaAbre')}{num('Agenda fecha às (hora)', 'horaFecha')}{num('Duração padrão (min)', 'duracaoPadraoMin')}
       </div></section>
       <section className="cartao"><h2 className="cartao-titulo">Taxas da maquininha (%)</h2><div className="grade-form g4">{taxa('Débito', 'debito')}{taxa('Crédito à vista', 'credito')}{taxa('Crédito parcelado', 'creditoParcelado')}{taxa('Pix', 'pix')}</div></section>
+      <div id="cfg-notas" />
       <Fiscal f={g.fiscal} mudar={(x) => mudar((y) => { Object.assign(y.fiscal, x); })} />
       <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Mensagens de WhatsApp</h2><button className="btn btn-sm btn-fantasma" onClick={() => mudar((x) => { x.mensagens = { ...GESTAO_PADRAO.mensagens }; })}><RotateCcw size={14} /> Voltar ao padrão</button></div>
         <small className="muted">Use {'{tutor} {pet} {item} {data} {hora} {valor} {clinica}'} que o sistema troca pelos dados.</small>
         <div className="grade-form g2 mt">{msg('Retorno de vacina e outros', 'retorno')}{msg('Cliente sumido', 'sumido')}{msg('Confirmação de horário', 'agenda')}{msg('Aniversário', 'aniversario')}{msg('Cobrança', 'cobranca')}</div></section>
-      <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Termos e atestados</h2><button className="btn btn-sm btn-secundario" onClick={() => mudar((x) => { x.termos.push({ id: novoId(), titulo: 'Novo modelo', tipo: 'termo', texto: '' }); })}><Plus size={14} /> Novo modelo</button></div>
+      <section className="cartao" id="cfg-modelos"><div className="secao-cab"><h2 className="cartao-titulo">Modelos de receitas, exames, termos e atestados</h2><button className="btn btn-sm btn-secundario" onClick={() => mudar((x) => { x.termos.push({ id: novoId(), titulo: 'Novo modelo', tipo: 'termo', texto: '' }); })}><Plus size={14} /> Novo modelo</button></div>
         <small className="muted">Também aceitam {'{cpf} {especie} {raca} {sexo} {idade}'}.</small>
-        {g.termos.map((t, i) => <details key={t.id} className="mt"><summary><b>{t.titulo}</b></summary><div className="grade-form g2 mt"><Campo rotulo="Título"><input value={t.titulo} onChange={(e) => mudar((x) => { x.termos[i].titulo = e.target.value; })} /></Campo><Campo rotulo="Quem assina"><select value={t.tipo} onChange={(e) => mudar((x) => { x.termos[i].tipo = e.target.value as TipoDocumento; })}><option value="termo">Tutor e veterinário (termo)</option><option value="atestado">Só o veterinário (atestado)</option><option value="receita">Só o veterinário (receita)</option></select></Campo><Campo rotulo="Texto" span={2}><textarea rows={7} value={t.texto} onChange={(e) => mudar((x) => { x.termos[i].texto = e.target.value; })} /></Campo></div><button className="btn btn-sm btn-fantasma" onClick={() => mudar((x) => { x.termos.splice(i, 1); })}><Trash2 size={14} /> Remover modelo</button></details>)}
+        {g.termos.map((t, i) => <details key={t.id} className="mt"><summary><b>{t.titulo}</b></summary><div className="grade-form g2 mt"><Campo rotulo="Título"><input value={t.titulo} onChange={(e) => mudar((x) => { x.termos[i].titulo = e.target.value; })} /></Campo><Campo rotulo="Quem assina"><select value={t.tipo} onChange={(e) => mudar((x) => { x.termos[i].tipo = e.target.value as TipoDocumento; })}><option value="termo">Tutor e veterinário (termo)</option><option value="atestado">Só o veterinário (atestado)</option><option value="receita">Só o veterinário (receita)</option><option value="exame">Só o veterinário (pedido de exame)</option></select></Campo><Campo rotulo="Texto" span={2}><textarea rows={7} value={t.texto} onChange={(e) => mudar((x) => { x.termos[i].texto = e.target.value; })} /></Campo></div><button className="btn btn-sm btn-fantasma" onClick={() => mudar((x) => { x.termos.splice(i, 1); })}><Trash2 size={14} /> Remover modelo</button></details>)}
       </section>
       <section className="cartao"><h2 className="cartao-titulo">Categorias</h2><div className="grade-form g2">
         <Categorias r="Produtos e serviços (uma por linha)" v={g.categoriasProduto} onChange={(v) => mudar((x) => { x.categoriasProduto = v; })} /><Categorias r="Despesas (uma por linha)" v={g.categoriasDespesa} onChange={(v) => mudar((x) => { x.categoriasDespesa = v; })} />

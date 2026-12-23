@@ -8,13 +8,13 @@ import { fmtDataHora } from '../../utils/format';
 import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { baixarCsv, BuscaProduto, Cabecalho, CampoBusca, Num, opcoes, TIPOS_RETORNO, useLimite, useUsuario } from '../comum';
 import { lerNFe } from '../nfe';
-import { dia, fmtDia, lotesVencendo, moeda, novoId, r2, r3, registrarCompra, retirarDosLotes, saldos, saldosPorLote, soma, somaMeses, sugestaoCompra } from '../regras';
+import { dia, fmtDia, grupoItem, type GrupoItem, lotesVencendo, moeda, novoId, r2, r3, registrarCompra, retirarDosLotes, saldos, saldosPorLote, soma, somaMeses, sugestaoCompra } from '../regras';
 import type { Compra, Fornecedor, Operacao, Produto, TipoMovimento, TipoRetorno } from '../tipos';
 
 type Aba = 'itens' | 'comprar' | 'validade' | 'movimentos' | 'compras' | 'fornecedores';
 const TIPOS_MOV: Record<TipoMovimento, string> = { entrada: 'Entrada', venda: 'Venda', estorno: 'Venda cancelada', ajuste: 'Contagem', uso_interno: 'Uso interno', perda: 'Perda / vencido' };
 
-export default function Estoque({ aba, cadastrar }: { aba?: string; cadastrar?: boolean }) {
+export default function Estoque({ aba, cadastrar, ver }: { aba?: string; cadastrar?: boolean; ver?: string }) {
   const pode = usePode();
   const g = useGestao();
   const produtos = useLista('produtos');
@@ -37,7 +37,7 @@ export default function Estoque({ aba, cadastrar }: { aba?: string; cadastrar?: 
         {pode.vender && <button className="btn btn-secundario" onClick={() => ir('/compra/nova')}><FileUp size={16} /> Entrada de mercadoria</button>}
       </Cabecalho>
       <Abas<Aba> abas={abas} ativa={ativa} onChange={(a) => ir(`/estoque/${a}`)} />
-      {ativa === 'itens' && <Itens cadastrar={cadastrar && pode.vender} />}
+      {ativa === 'itens' && <Itens cadastrar={cadastrar && pode.vender} ver={ver} />}
       {ativa === 'comprar' && <Comprar lista={comprar} />}
       {ativa === 'validade' && <Validade lista={vencendo} dias={g.diasAvisoValidade} />}
       {ativa === 'movimentos' && <Movimentos />}
@@ -47,19 +47,22 @@ export default function Estoque({ aba, cadastrar }: { aba?: string; cadastrar?: 
   );
 }
 
-function Itens({ cadastrar }: { cadastrar?: boolean }) {
+type FiltroItens = GrupoItem | 'baixo' | 'recorrente' | 'inativo';
+const FILTROS_ITENS: Record<FiltroItens, string> = { produto: 'Produtos', clinica: 'Serviços clínica', petshop: 'Serviços pet shop', baixo: 'Estoque baixo', recorrente: 'Com aviso de retorno', inativo: 'Inativos' };
+
+function Itens({ cadastrar, ver }: { cadastrar?: boolean; ver?: string }) {
   const pode = usePode();
   const produtos = useLista('produtos');
   const movimentos = useLista('movimentos');
   const sal = useMemo(() => saldos(movimentos), [movimentos]);
   const [q, setQ] = useState('');
-  const [filtro, setFiltro] = useState<'produto' | 'servico' | 'baixo' | 'recorrente' | 'inativo'>();
+  const [filtro, setFiltro] = useState<FiltroItens | undefined>(ver && ver in FILTROS_ITENS ? (ver as FiltroItens) : undefined);
   const [form, setForm] = useState<Partial<Produto> | null>(cadastrar ? {} : null);
   const [mov, setMov] = useState<Produto | null>(null);
   const lista = useMemo(() => {
     const t = normalizar(q).split(/\s+/).filter(Boolean);
     return produtos.filter((p) => (filtro === 'inativo' ? !p.ativo : p.ativo) && t.every((x) => normalizar(`${p.nome} ${p.categoria} ${p.codigo ?? ''} ${p.codigoBarras ?? ''}`).includes(x)))
-      .filter((p) => !filtro || filtro === 'inativo' || (filtro === 'baixo' ? p.controlaEstoque && (sal.get(p.id) ?? 0) <= p.estoqueMinimo : filtro === 'recorrente' ? !!p.recorrenciaDias : p.tipo === filtro))
+      .filter((p) => !filtro || filtro === 'inativo' || (filtro === 'baixo' ? p.controlaEstoque && (sal.get(p.id) ?? 0) <= p.estoqueMinimo : filtro === 'recorrente' ? !!p.recorrenciaDias : grupoItem(p) === filtro))
       .sort((a, b) => a.nome.localeCompare(b.nome));
   }, [produtos, q, filtro, sal]);
   const { visiveis, mais } = useLimite(lista);
@@ -68,7 +71,7 @@ function Itens({ cadastrar }: { cadastrar?: boolean }) {
     <div className="aba-conteudo">
       <div className="filtros cartao">
         <CampoBusca valor={q} onChange={setQ} placeholder="Nome, categoria ou código de barras" />
-        <Chips valor={filtro} onChange={setFiltro} opcoes={[{ v: 'produto', r: 'Produtos' }, { v: 'servico', r: 'Serviços' }, { v: 'baixo', r: 'Estoque baixo' }, { v: 'recorrente', r: 'Com aviso de retorno' }, { v: 'inativo', r: 'Inativos' }]} />
+        <Chips valor={filtro} onChange={setFiltro} opcoes={opcoes(FILTROS_ITENS)} />
         <button className="btn btn-secundario" onClick={() => baixarCsv('estoque.csv', [['Nome', 'Tipo', 'Categoria', 'Código de barras', 'NCM', 'Custo', 'Preço', 'Saldo', 'Mínimo'], ...lista.map((p) => [p.nome, p.tipo === 'produto' ? 'Produto' : 'Serviço', p.categoria, p.codigoBarras, p.fiscal.ncm, p.custo, p.preco, p.controlaEstoque ? sal.get(p.id) ?? 0 : undefined, p.controlaEstoque ? p.estoqueMinimo : undefined])])}><Download size={16} /> Excel</button>
         {pode.vender && <button className="btn btn-primario" onClick={() => setForm({})}><Plus size={16} /> Novo item</button>}
       </div>

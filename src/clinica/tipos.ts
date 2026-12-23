@@ -5,8 +5,14 @@ export interface Cliente {
   nome: string;
   telefone: string;
   telefone2?: string;
+  telefoneFixo?: string;
+  /** com quem falar em cada número */
+  contato?: string;
+  contato2?: string;
+  contatoFixo?: string;
   email?: string;
   cpfCnpj?: string;
+  rg?: string;
   nascimento?: string;
   cep?: string;
   logradouro?: string;
@@ -24,6 +30,7 @@ export interface Cliente {
   ultimaVisitaAntiga?: string;
   /** contatos feitos pela tela de clientes sumidos */
   contatos?: Contato[];
+  /** número da carteirinha (o mesmo do sistema antigo, quando importado) */
   codigoAntigo?: string;
   criadoEm: string;
 }
@@ -99,7 +106,13 @@ export interface Documento {
   petId: string;
   tipo: TipoDocumento;
   titulo: string;
+  /** só o texto, para enviar por WhatsApp e buscar */
   texto: string;
+  /** o mesmo conteúdo com negrito, listas e alinhamento */
+  html?: string;
+  /** receita de controle especial: imprime em duas vias */
+  controlada?: boolean;
+  obs?: string;
   data: string;
   autor: string;
 }
@@ -115,6 +128,8 @@ export interface Anexo {
   por: string;
   /** caminho no armazenamento (nuvem) */
   caminho?: string;
+  /** onde aparece na ficha; sem valor = exame */
+  grupo?: 'exame' | 'anexo' | 'video';
   /** conteúdo embutido (modo demonstração) */
   conteudo?: string;
 }
@@ -404,5 +419,7 @@ export interface ConfigGestao {
   categoriasDespesa: string[];
   mensagens: { retorno: string; sumido: string; agenda: string; aniversario: string; cobranca: string };
   termos: { id: string; titulo: string; tipo: TipoDocumento; texto: string }[];
+  /** dias sem atendimento na agenda */
+  bloqueios: { id: string; de: string; ate: string; motivo: string }[];
   fiscal: ConfigFiscal;
 }

@@ -5,16 +5,16 @@ import { Abas, Badge, Campo, Chips, Modal, Stat, Vazio, useConfirmar, useToast }
 import { ir } from '../../router';
 import { imprimirDocumento, textoParaHtml } from '../../utils/imprimir';
 import { preencher } from '../config';
-import { useDados, useGestao, useLista } from '../dados';
+import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { baixarCsv, Barras, BotaoZap, Cabecalho, FORMAS, mesAtual, Num, opcoes, Periodo, useLimite, type Intervalo } from '../comum';
-import { comissoes, contasReceber, demonstrativo, dia, fluxoCaixa, fmtDia, moeda, novoId, pagamentosDe, r2, rankingItens, soma, somaMeses, taxaDe } from '../regras';
+import { agrupar, clientesQueMaisGastaram, comissoes, contasReceber, demonstrativo, dia, fluxoCaixa, grupoItem, GRUPOS_ITEM, ticketMedio, type GrupoItem, fmtDia, moeda, novoId, pagamentosDe, r2, rankingItens, soma, somaMeses, taxaDe } from '../regras';
 import type { FormaPagamento, Lancamento } from '../tipos';
 import { ReceberModal } from './Vendas';
 
-type Aba = 'resumo' | 'receber' | 'pagar' | 'fluxo' | 'comissoes' | 'itens';
-const ABAS: { id: Aba; rotulo: string }[] = [{ id: 'resumo', rotulo: 'Resultado' }, { id: 'receber', rotulo: 'A receber' }, { id: 'pagar', rotulo: 'A pagar' }, { id: 'fluxo', rotulo: 'Fluxo de caixa' }, { id: 'comissoes', rotulo: 'Comissões' }, { id: 'itens', rotulo: 'Mais vendidos' }];
+type Aba = 'resumo' | 'ticket-medio' | 'receber' | 'pagar' | 'pagamentos' | 'fluxo' | 'comissoes' | 'grupos' | 'itens' | 'clientes';
+const ABAS: { id: Aba; rotulo: string }[] = [{ id: 'resumo', rotulo: 'Financeiro geral' }, { id: 'ticket-medio', rotulo: 'Ticket médio' }, { id: 'receber', rotulo: 'A receber' }, { id: 'pagar', rotulo: 'A pagar' }, { id: 'pagamentos', rotulo: 'Recebidos e pagos' }, { id: 'fluxo', rotulo: 'Fluxo de caixa' }, { id: 'comissoes', rotulo: 'Comissões' }, { id: 'grupos', rotulo: 'Grupos de contas' }, { id: 'itens', rotulo: 'Produtos e serviços' }, { id: 'clientes', rotulo: 'Quem mais gastou' }];
 
-export default function Financeiro({ aba }: { aba?: string }) {
+export default function Financeiro({ aba, ver }: { aba?: string; ver?: string }) {
   const ativa = ABAS.find((a) => a.id === aba)?.id ?? 'resumo';
   const [periodo, setPeriodo] = useState(mesAtual());
   return (
@@ -27,7 +27,11 @@ export default function Financeiro({ aba }: { aba?: string }) {
       {ativa === 'pagar' && <Pagar />}
       {ativa === 'fluxo' && <Fluxo p={periodo} />}
       {ativa === 'comissoes' && <Comissoes p={periodo} />}
-      {ativa === 'itens' && <Itens p={periodo} />}
+      {ativa === 'itens' && <Itens key={ver} p={periodo} ver={ver} />}
+      {ativa === 'ticket-medio' && <TicketMedio p={periodo} />}
+      {ativa === 'pagamentos' && <Pagamentos p={periodo} />}
+      {ativa === 'grupos' && <Grupos p={periodo} />}
+      {ativa === 'clientes' && <QuemMaisGastou p={periodo} />}
     </div>
   );
 }
@@ -65,12 +69,12 @@ function Resumo({ p }: { p: Intervalo }) {
   );
 }
 
-export function Receber() {
+export function Receber({ soVencidas }: { soVencidas?: boolean }) {
   const vendas = useLista('vendas');
   const clientes = useLista('clientes');
   const g = useGestao();
   const { db } = useStore();
-  const [so, setSo] = useState<'vencidas' | 'avencer'>();
+  const [so, setSo] = useState<'vencidas' | 'avencer' | undefined>(soVencidas ? 'vencidas' : undefined);
   const [alvo, setAlvo] = useState<ReturnType<typeof contasReceber>[number] | null>(null);
   const hoje = dia();
   const todas = useMemo(() => contasReceber(vendas), [vendas]);
@@ -171,13 +175,70 @@ function Comissoes({ p }: { p: Intervalo }) {
   );
 }
 
-function Itens({ p }: { p: Intervalo }) {
+const TabelaVazia = ({ texto }: { texto: string }) => <p className="aviso-vazio">{texto}</p>;
+
+function TicketMedio({ p }: { p: Intervalo }) {
   const vendas = useLista('vendas');
-  const l = useMemo(() => rankingItens(vendas, p.de, p.ate), [vendas, p]);
-  const { visiveis, mais } = useLimite(l);
-  if (!l.length) return <Vazio titulo="Nenhuma venda no período" />;
+  const [por, setPor] = useState<'mes' | 'dia'>('dia');
+  const l = useMemo(() => ticketMedio(vendas, p.de, p.ate, por), [vendas, p, por]);
+  const [n, total] = [l.reduce((s, x) => s + x.tickets, 0), soma(l.map((x) => x.total))];
   return (
     <div className="aba-conteudo">
+      <div className="stats stats-4"><Stat rotulo="Ticket médio" valor={moeda(n ? r2(total / n) : 0)} icone={<TrendingUp size={20} />} tom="info" /><Stat rotulo="Tickets fechados" valor={n} icone={<TrendingUp size={20} />} /><Stat rotulo="Vendido" valor={moeda(total)} icone={<ArrowUpCircle size={20} />} tom="ok" /></div>
+      <Chips<'mes' | 'dia'> permitirLimpar={false} valor={por} onChange={(v) => v && setPor(v)} opcoes={[{ v: 'dia', r: 'Por dia' }, { v: 'mes', r: 'Por mês' }]} />
+      {l.length ? <div className="tabela-wrap"><table className="tabela"><thead><tr><th>{por === 'mes' ? 'Mês' : 'Dia'}</th><th className="num">Tickets</th><th className="num">Vendido</th><th className="num">Ticket médio</th></tr></thead><tbody>{l.map((x) => <tr key={x.quando}><td>{por === 'mes' ? `${MESES[+x.quando.slice(5) - 1]}/${x.quando.slice(0, 4)}` : fmtDia(x.quando)}</td><td className="num">{x.tickets}</td><td className="num">{moeda(x.total)}</td><td className="num"><b>{moeda(x.medio)}</b></td></tr>)}</tbody></table></div> : <TabelaVazia texto="Nenhum ticket fechado no período" />}
+    </div>
+  );
+}
+
+function Pagamentos({ p }: { p: Intervalo }) {
+  const vendas = useLista('vendas');
+  const lancamentos = useLista('lancamentos');
+  const [so, setSo] = useState<'recebido' | 'pago'>();
+  const todos = useMemo(() => [
+    ...pagamentosDe(vendas).filter((x) => x.pagamento.recebido && x.pagamento.recebidoEm).map(({ venda: v, pagamento: g }) => ({ id: g.id, data: dia(g.recebidoEm), tipo: 'recebido' as const, quem: v.clienteNome, oque: `Ticket nº ${v.numero ?? '…'}`, link: `#/venda/${v.id}`, forma: FORMAS[g.forma], valor: g.valor })),
+    ...lancamentos.filter((l) => l.pagoEm).map((l) => ({ id: l.id, data: dia(l.pagoEm), tipo: l.tipo === 'receita' ? 'recebido' as const : 'pago' as const, quem: l.descricao, oque: l.categoria, link: '', forma: l.forma ? FORMAS[l.forma] : '—', valor: l.valor })),
+  ].filter((x) => x.data >= p.de && x.data <= p.ate).sort((a, b) => b.data.localeCompare(a.data)), [vendas, lancamentos, p]);
+  const lista = todos.filter((x) => !so || x.tipo === so);
+  const { visiveis, mais } = useLimite(lista);
+  const tot = (t: 'recebido' | 'pago') => moeda(soma(todos.filter((x) => x.tipo === t).map((x) => x.valor)));
+  return (
+    <div className="aba-conteudo">
+      <div className="stats stats-4"><Stat rotulo="Recebidos" valor={tot('recebido')} icone={<ArrowUpCircle size={20} />} tom="ok" /><Stat rotulo="Pagos" valor={tot('pago')} icone={<ArrowDownCircle size={20} />} tom="perigo" /></div>
+      <div className="secao-cab"><Chips valor={so} onChange={setSo} opcoes={[{ v: 'recebido', r: 'Recebidos' }, { v: 'pago', r: 'Pagos' }]} /><button className="btn btn-secundario" onClick={() => baixarCsv('recebidos-e-pagos.csv', [['Data', 'Tipo', 'De / para', 'Referente a', 'Forma', 'Valor'], ...lista.map((x) => [fmtDia(x.data), x.tipo === 'pago' ? 'Pago' : 'Recebido', x.quem, x.oque, x.forma, x.valor])])}><Download size={16} /> Excel</button></div>
+      {lista.length ? <div className="tabela-wrap"><table className="tabela"><thead><tr><th>Data</th><th>Tipo</th><th>De / para</th><th>Referente a</th><th>Forma</th><th className="num">Valor</th></tr></thead><tbody>{visiveis.map((x) => <tr key={x.id}><td>{fmtDia(x.data)}</td><td><b className={x.tipo === 'pago' ? 'txt-perigo' : 'txt-ok'}>{x.tipo === 'pago' ? 'Pago' : 'Recebido'}</b></td><td>{x.quem}</td><td>{x.link ? <a href={x.link}>{x.oque}</a> : x.oque}</td><td>{x.forma}</td><td className="num">{moeda(x.valor)}</td></tr>)}</tbody></table></div> : <TabelaVazia texto="Nada recebido nem pago no período" />}
+      {mais}
+    </div>
+  );
+}
+
+function Grupos({ p }: { p: Intervalo }) {
+  const lancamentos = useLista('lancamentos');
+  const l = useMemo(() => [...agrupar(lancamentos.filter((x) => x.tipo === 'despesa' && x.vencimento >= p.de && x.vencimento <= p.ate), (x) => x.categoria)].map(([nome, xs]) => ({ nome, n: xs.length, pago: soma(xs.filter((x) => x.pagoEm).map((x) => x.valor)), aberto: soma(xs.filter((x) => !x.pagoEm).map((x) => x.valor)) })).sort((a, b) => b.pago + b.aberto - a.pago - a.aberto), [lancamentos, p]);
+  if (!l.length) return <TabelaVazia texto="Nenhuma conta com vencimento no período" />;
+  return <div className="tabela-wrap"><table className="tabela"><thead><tr><th>Grupo de contas</th><th className="num">Contas</th><th className="num">Pago</th><th className="num">Em aberto</th><th className="num">Total</th></tr></thead><tbody>{l.map((x) => <tr key={x.nome}><td>{x.nome}</td><td className="num">{x.n}</td><td className="num">{moeda(x.pago)}</td><td className="num">{moeda(x.aberto)}</td><td className="num"><b>{moeda(r2(x.pago + x.aberto))}</b></td></tr>)}</tbody></table></div>;
+}
+
+function QuemMaisGastou({ p }: { p: Intervalo }) {
+  const vendas = useLista('vendas');
+  const l = useMemo(() => clientesQueMaisGastaram(vendas, p.de, p.ate), [vendas, p]);
+  const { visiveis, mais } = useLimite(l, 50);
+  if (!l.length) return <TabelaVazia texto="Nenhum cliente com compra no período" />;
+  return <div className="aba-conteudo"><div className="tabela-wrap"><table className="tabela"><thead><tr><th>Cliente</th><th className="num">Tickets</th><th className="num">Total</th></tr></thead><tbody>{visiveis.map((x) => <tr key={x.clienteId}><td><a href={`#/cliente/${x.clienteId}`}>{x.nome}</a></td><td className="num">{x.tickets}</td><td className="num"><b>{moeda(x.total)}</b></td></tr>)}</tbody></table></div>{mais}</div>;
+}
+
+function Itens({ p, ver }: { p: Intervalo; ver?: string }) {
+  const vendas = useLista('vendas');
+  const produtos = useMapa('produtos');
+  const [grupo, setGrupo] = useState<GrupoItem | undefined>(ver && ver in GRUPOS_ITEM ? (ver as GrupoItem) : undefined);
+  const l = useMemo(() => rankingItens(vendas, p.de, p.ate).filter((x) => !grupo || grupoItem(produtos.get(x.produtoId) ?? { tipo: x.tipo as 'produto' | 'servico', categoria: x.nome }) === grupo), [vendas, p, grupo, produtos]);
+  const filtro = <Chips<GrupoItem> valor={grupo} onChange={setGrupo} opcoes={opcoes(GRUPOS_ITEM)} />;
+  const { visiveis, mais } = useLimite(l);
+  if (!l.length) return <div className="aba-conteudo">{filtro}<TabelaVazia texto="Nenhuma venda no período" /></div>;
+  return (
+    <div className="aba-conteudo">
+      {filtro}
+      <p className="sem-margem">Total: <b>{moeda(soma(l.map((x) => x.total)))}</b></p>
       <div className="secao-cab"><small className="muted">Classe A: itens que somam 80% do faturamento. B: até 95%. C: o resto.</small><button className="btn btn-secundario" onClick={() => baixarCsv('mais-vendidos.csv', [['Item', 'Tipo', 'Quantidade', 'Faturamento', 'Lucro bruto', 'Classe'], ...l.map((x) => [x.nome, x.tipo, x.qtd, x.total, x.lucro, x.classe])])}><Download size={16} /> Excel</button></div>
       <div className="cartao tabela-wrap"><table className="tabela"><thead><tr><th>Item</th><th className="num">Qtd</th><th className="num">Faturou</th><th className="num">Lucro bruto</th><th>Classe</th></tr></thead><tbody>{visiveis.map((x) => <tr key={x.produtoId}><td>{x.nome}</td><td className="num">{x.qtd.toLocaleString('pt-BR')}</td><td className="num"><b>{moeda(x.total)}</b></td><td className={`num ${x.lucro < 0 ? 'txt-perigo' : ''}`}>{moeda(x.lucro)}</td><td><Badge tom={x.classe === 'A' ? 'ok' : x.classe === 'B' ? 'info' : 'neutro'}>{x.classe}</Badge></td></tr>)}</tbody></table></div>
       {mais}

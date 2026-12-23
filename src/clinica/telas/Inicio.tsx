@@ -1,14 +1,56 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { BedDouble, CalendarClock, FileWarning, PackageX, UserPlus, UserX, Wallet } from 'lucide-react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { CalendarClock, Eye, EyeOff, FileWarning, PackageX, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react';
 import { usePode } from '../../auth';
 import { useStore } from '../../store';
-import { Badge } from '../../components/ui';
+import { Badge, Campo } from '../../components/ui';
+import { ir } from '../../router';
 import { fmtHora } from '../../utils/format';
 import { useGestao, useLista, useMapa } from '../dados';
-import { IconePet, STATUS_AGENDA, TIPOS_AGENDA, TIPOS_RETORNO, useBuscaClientes, useCaixaAberto } from '../comum';
-import { agrupar, clientesSumidos, contasReceber, dia, fmtDia, lotesVencendo, moeda, pagamentosDe, saldos, soma, somaDias, totalVenda } from '../regras';
+import { IconePet, mesAtual, STATUS_AGENDA, TIPOS_AGENDA, TIPOS_RETORNO, useCaixaAberto } from '../comum';
+import { agrupar, clientesQueMaisGastaram, clientesSumidos, contasReceber, dia, fmtDia, lotesVencendo, moeda, pagamentosDe, saldos, soma, somaDias } from '../regras';
 import { useFontes, useRetornos } from './Relacionamento';
 import { TabelaTickets } from './Vendas';
+import { FILTRO_VAZIO } from './Clientes';
+
+const vencimentoDe = (x: ReturnType<typeof contasReceber>[number], hoje: string) => x.pagamento.vencimento ?? hoje;
+
+function useEstoqueBaixo() {
+  const produtos = useLista('produtos');
+  const movimentos = useLista('movimentos');
+  return useMemo(() => {
+    const sal = saldos(movimentos);
+    const comMov = new Set(movimentos.map((m) => m.produtoId));
+    return produtos.filter((p) => p.ativo && p.controlaEstoque && (sal.get(p.id) ?? 0) <= p.estoqueMinimo && (p.estoqueMinimo > 0 || comMov.has(p.id))).map((p) => ({ p, saldo: sal.get(p.id) ?? 0 })).sort((a, b) => a.p.nome.localeCompare(b.p.nome));
+  }, [produtos, movimentos]);
+}
+
+/** O que precisa de atenção agora: alimenta o sino do menu */
+export function useAvisos(): { texto: string; rota: string; Icone: LucideIcon; tom: 'perigo' | 'alerta' }[] {
+  const pode = usePode();
+  const g = useGestao();
+  const { agora } = useStore();
+  const hoje = dia(agora);
+  const vendas = useLista('vendas');
+  const notas = useLista('notas');
+  const lancamentos = useLista('lancamentos');
+  const movimentos = useLista('movimentos');
+  const caixa = useCaixaAberto();
+  const baixos = useEstoqueBaixo().length;
+  const vencendo = useMemo(() => lotesVencendo(movimentos, hoje, g.diasAvisoValidade).length, [movimentos, hoje, g.diasAvisoValidade]);
+  const vencidas = useMemo(() => contasReceber(vendas).filter((x) => vencimentoDe(x, hoje) < hoje), [vendas, hoje]);
+  const comErro = notas.filter((n) => n.status === 'erro').length;
+  const pagar = lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= hoje);
+  return [
+    pode.vender && comErro > 0 && { texto: `${comErro} nota(s) fiscal(is) com erro`, rota: 'notas', Icone: FileWarning, tom: 'perigo' as const },
+    pode.vender && !caixa && vendas.length > 0 && { texto: 'O caixa está fechado', rota: 'caixa', Icone: Wallet, tom: 'alerta' as const },
+    pode.gerir && pagar.length > 0 && { texto: `${pagar.length} conta(s) a pagar até hoje: ${moeda(soma(pagar.map((l) => l.valor)))}`, rota: 'financeiro/pagar', Icone: Wallet, tom: 'perigo' as const },
+    pode.vender && vencidas.length > 0 && { texto: `${moeda(soma(vencidas.map((x) => x.pagamento.valor)))} vencidos a receber`, rota: 'receber?vencidas=1', Icone: Wallet, tom: 'alerta' as const },
+    vencendo > 0 && { texto: `${vencendo} lote(s) vencido(s) ou vencendo`, rota: 'estoque/validade', Icone: CalendarClock, tom: 'alerta' as const },
+    baixos > 0 && { texto: `${baixos} produto(s) com estoque baixo`, rota: pode.vender ? 'estoque/comprar' : 'estoque', Icone: PackageX, tom: 'alerta' as const },
+  ].filter((x) => !!x);
+}
+
+type Painel = 'ultimos' | 'pendentes' | 'pacotes' | 'estoque' | 'validade' | 'gastaram' | 'retornos' | 'sumidos' | 'cadastrados' | 'internados';
 
 export default function Inicio() {
   const { db, agora } = useStore();
@@ -21,70 +63,94 @@ export default function Inicio() {
   const listaPets = useLista('pets');
   const agendamentos = useLista('agendamentos');
   const vendas = useLista('vendas');
-  const produtos = useLista('produtos');
+  const produtos = useMapa('produtos');
   const movimentos = useLista('movimentos');
-  const notas = useLista('notas');
   const lancamentos = useLista('lancamentos');
+  const pacotes = useLista('pacotes').filter((p) => !p.cancelado && p.usos.length < p.sessoes);
   const retornos = useRetornos();
   const fontes = useFontes();
   const caixa = useCaixaAberto();
+  const baixos = useEstoqueBaixo();
   const doDia = useMemo(() => agendamentos.filter((a) => dia(a.inicio) === hoje && a.status !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio)), [agendamentos, hoje]);
   const avisar = retornos.filter((r) => r.dias >= -30 && r.dias <= g.diasAvisoRetorno && !r.ultimoContato && !r.cliente.naoContatar);
-  const sumidos = useMemo(() => clientesSumidos(listaClientes, listaPets, fontes, g.diasSumido, hoje).length, [listaClientes, listaPets, fontes, g.diasSumido, hoje]);
-  const sal = useMemo(() => saldos(movimentos), [movimentos]);
-  const baixos = produtos.filter((p) => p.ativo && p.controlaEstoque && (sal.get(p.id) ?? 0) <= p.estoqueMinimo && (p.estoqueMinimo > 0 || (sal.get(p.id) ?? 0) < 0 || movimentos.some((m) => m.produtoId === p.id)));
+  const sumidos = useMemo(() => clientesSumidos(listaClientes, listaPets, fontes, g.diasSumido, hoje), [listaClientes, listaPets, fontes, g.diasSumido, hoje]);
   const vencendo = useMemo(() => lotesVencendo(movimentos, hoje, g.diasAvisoValidade), [movimentos, hoje, g.diasAvisoValidade]);
-  const vencidas = contasReceber(vendas).filter((x) => (x.pagamento.vencimento ?? hoje) < hoje);
-  const pagar = lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= hoje);
-  const comErro = notas.filter((n) => n.status === 'erro');
+  const gastaram = useMemo(() => { const m = mesAtual(hoje); return clientesQueMaisGastaram(vendas, m.de, m.ate); }, [vendas, hoje]);
   const internados = db.pacientes.filter((p) => p.status === 'internado');
-  const [q, setQ] = useState('');
-  const vazio = !listaClientes.length && !produtos.length;
-
-  const pendencias = [
-    pode.vender && comErro.length > 0 && { t: `${comErro.length} nota(s) fiscal(is) com erro`, r: '/notas', i: FileWarning, tom: 'perigo' as const },
-    pode.vender && !caixa && vendas.length > 0 && { t: 'O caixa está fechado', r: '/caixa', i: Wallet, tom: 'alerta' as const },
-    pode.gerir && pagar.length > 0 && { t: `${pagar.length} conta(s) a pagar até hoje: ${moeda(soma(pagar.map((l) => l.valor)))}`, r: '/financeiro/pagar', i: Wallet, tom: 'perigo' as const },
-    pode.vender && vencidas.length > 0 && { t: `${moeda(soma(vencidas.map((x) => x.pagamento.valor)))} vencidos a receber`, r: pode.gerir ? '/financeiro/receber' : '/receber', i: Wallet, tom: 'alerta' as const },
-    vencendo.length > 0 && { t: `${vencendo.length} lote(s) vencido(s) ou vencendo`, r: '/estoque/validade', i: CalendarClock, tom: 'alerta' as const },
-    baixos.length > 0 && { t: `${baixos.length} produto(s) com estoque baixo`, r: pode.vender ? '/estoque/comprar' : '/estoque', i: PackageX, tom: 'alerta' as const },
-  ].filter((x) => !!x);
-
-  const abertos = vendas.filter((v) => v.status === 'aberta').sort((a, b) => b.data.localeCompare(a.data));
-  const recebidos = pagamentosDe(vendas).filter((x) => x.pagamento.recebido && x.pagamento.recebidoEm && dia(x.pagamento.recebidoEm) === hoje);
-  const ate = somaDias(hoje, 4);
-  const aReceber = contasReceber(vendas).filter((x) => (x.pagamento.vencimento ?? hoje) <= ate);
-  const aPagar = lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= ate);
-  const movCaixa = (t: 'sangria' | 'suprimento') => soma((caixa?.movimentos ?? []).filter((m) => m.tipo === t).map((m) => m.valor));
-  const ultimos = useMemo(() => [...listaClientes].sort((a, b) => (b.criadoEm ?? '').localeCompare(a.criadoEm ?? '')).slice(0, 8), [listaClientes]);
+  const ultimosClientes = useMemo(() => [...listaClientes].sort((a, b) => (b.criadoEm ?? '').localeCompare(a.criadoEm ?? '')).slice(0, 10), [listaClientes]);
   const petsDe = useMemo(() => agrupar(listaPets, (p) => p.clienteId), [listaPets]);
-  const achados = useBuscaClientes(q, 6);
-  const linha = (r: string, v: ReactNode, c = '') => <div className="item-simples"><span className="flex1">{r}</span><b className={c}>{v}</b></div>;
+  const abertos = vendas.filter((v) => v.status === 'aberta').sort((a, b) => b.data.localeCompare(a.data));
+  const receber = contasReceber(vendas);
+  const ultimosTickets = useMemo(() => vendas.filter((v) => v.status !== 'orcamento').sort((a, b) => b.data.localeCompare(a.data)).slice(0, 10), [vendas]);
+
+  const recebidos = soma(pagamentosDe(vendas).filter((x) => x.pagamento.recebido && x.pagamento.recebidoEm && dia(x.pagamento.recebidoEm) === hoje).map((x) => x.pagamento.valor));
+  const mov = (t: 'sangria' | 'suprimento') => soma((caixa?.movimentos ?? []).filter((m) => m.tipo === t && dia(m.data) === hoje).map((m) => m.valor));
+  const despesas = soma(lancamentos.filter((l) => l.tipo === 'despesa' && l.pagoEm && dia(l.pagoEm) === hoje).map((l) => l.valor));
+  const saidas = soma([mov('sangria'), pode.gerir ? despesas : 0]);
+  const ate = somaDias(hoje, 4);
+  const contas = [
+    ...(pode.gerir ? lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= ate).map((l) => ({ id: l.id, nome: l.descricao, data: l.vencimento, valor: l.valor, pagar: true, rota: 'financeiro/pagar' })) : []),
+    ...receber.filter((x) => vencimentoDe(x, hoje) <= ate).map((x) => ({ id: x.pagamento.id, nome: `${x.venda.clienteNome} (ticket nº ${x.venda.numero ?? '…'})`, data: vencimentoDe(x, hoje), valor: x.pagamento.valor, pagar: false, rota: `venda/${x.venda.id}` })),
+  ].sort((a, b) => a.data.localeCompare(b.data));
+
+  const [ver, setVer] = useState<Painel>();
+  const [oculto, setOculto] = useState(() => localStorage.getItem('vetclin-caixa-oculto') === '1');
+  const [f, setF] = useState(FILTRO_VAZIO);
+  const buscar = (e: FormEvent) => { e.preventDefault(); ir(`/clientes?${new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()))}`); };
+  const campo = (k: keyof typeof f, r: string, num?: boolean) => <Campo rotulo={r}><input id={`ini-${k}`} inputMode={num ? 'numeric' : undefined} placeholder={r} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Campo>;
+  const dinheiro = (n: number) => (oculto ? '•••••' : moeda(n));
+  const vazio = !listaClientes.length && !produtos.size;
+
+  const itens: [Painel, string, number | undefined, boolean][] = [
+    ['ultimos', 'Últimos Tickets', undefined, pode.vender], ['pendentes', 'Próximos Tickets a receber (pendentes)', abertos.length + receber.length, pode.vender], ['pacotes', 'Pacotes de Banho e Tosa em andamento', pacotes.length, true],
+    ['estoque', 'Estoque abaixo ou igual ao valor mínimo', baixos.length, true], ['validade', 'Produtos com lotes próximos do vencimento/vencidos', vencendo.length, true], ['gastaram', 'Clientes que mais gastaram esse mês', undefined, pode.gerir],
+    ['retornos', 'Vacinas e retornos para avisar', avisar.length, true], ['sumidos', `Clientes sumidos há mais de ${g.diasSumido} dias`, sumidos.length, true], ['cadastrados', 'Últimos clientes cadastrados', undefined, true], ['internados', 'Animais internados', internados.length, true],
+  ];
+  const lista = itens.filter(([, , , ok]) => ok);
+  const ativo = ver ?? lista[0][0];
+  const tabela = (cab: string[], linhas: ReactNode[][], nada: string, rodape?: ReactNode) => <>{linhas.length ? <div className="tabela-wrap"><table className="tabela"><thead><tr>{cab.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{linhas.map((l, i) => <tr key={i}>{l.map((x, j) => <td key={j}>{x}</td>)}</tr>)}</tbody></table></div> : <p className="aviso-vazio">{nada}</p>}{rodape}</>;
+  const mais = (rota: string, texto: string) => <p className="sem-margem mt"><a href={`#/${rota}`}>{texto}</a></p>;
+  const linkCliente = (id: string, nome: string) => <a href={`#/cliente/${id}`}>{nome}</a>;
+  const conteudo: Record<Painel, () => ReactNode> = {
+    ultimos: () => <>{ultimosTickets.length ? <TabelaTickets vendas={ultimosTickets} /> : <p className="aviso-vazio">Nenhum ticket registrado</p>}{mais('vendas', 'Ver todos os tickets')}</>,
+    pendentes: () => <>
+      <h3>Esperando pagamento no caixa ({abertos.length})</h3>{abertos.length ? <TabelaTickets vendas={abertos.slice(0, 20)} /> : <p className="aviso-vazio">Nenhum ticket esperando pagamento</p>}
+      <h3>A prazo ({receber.length})</h3>{tabela(['Vencimento', 'Cliente', 'Ticket', 'Valor'], receber.slice(0, 10).map((x) => [<span className={vencimentoDe(x, hoje) < hoje ? 'txt-perigo' : ''}>{fmtDia(vencimentoDe(x, hoje))}</span>, x.venda.clienteId ? linkCliente(x.venda.clienteId, x.venda.clienteNome) : x.venda.clienteNome, <a href={`#/venda/${x.venda.id}`}>nº {x.venda.numero ?? '…'}</a>, moeda(x.pagamento.valor)]), 'Nada a prazo', mais('receber', 'Ver contas a receber'))}</>,
+    pacotes: () => tabela(['Cliente', 'Animal', 'Pacote', 'Restam'], pacotes.slice(0, 20).map((p) => [linkCliente(p.clienteId, clientes.get(p.clienteId)?.nome ?? '—'), pets.get(p.petId ?? '') ? <a href={`#/pet/${p.petId}/pacotes`}>{pets.get(p.petId!)!.nome}</a> : '—', p.nome, `${p.sessoes - p.usos.length} de ${p.sessoes}`]), 'Nenhum pacote em andamento'),
+    estoque: () => tabela(['Produto', 'Estoque', 'Mínimo'], baixos.slice(0, 20).map(({ p, saldo }) => [p.nome, <b className="txt-perigo">{saldo.toLocaleString('pt-BR')} {p.unidade}</b>, p.estoqueMinimo.toLocaleString('pt-BR')]), 'Nenhum produto abaixo do mínimo', baixos.length > 0 && mais(pode.vender ? 'estoque/comprar' : 'estoque', 'Ver o que comprar')),
+    validade: () => tabela(['Produto', 'Lote', 'Quantidade', 'Validade'], vencendo.slice(0, 20).map((l) => [produtos.get(l.produtoId)?.nome ?? '—', l.lote ?? '—', l.qtd.toLocaleString('pt-BR'), <b className={l.validade! < hoje ? 'txt-perigo' : 'txt-alerta'}>{fmtDia(l.validade)}</b>]), 'Nenhum lote vencendo', mais('estoque/validade', 'Abrir controle de validade')),
+    gastaram: () => tabela(['Cliente', 'Tickets', 'Total'], gastaram.slice(0, 10).map((x) => [linkCliente(x.clienteId, x.nome), x.tickets, <b>{moeda(x.total)}</b>]), 'Nenhuma venda com cliente neste mês', mais('financeiro/clientes', 'Ver outros períodos')),
+    retornos: () => tabela(['Data', 'Animal', 'Cliente', 'Vacina / produto', 'Tipo'], avisar.slice(0, 15).map((r) => [<b className={r.dias < 0 ? 'txt-perigo' : ''}>{fmtDia(r.prev.proximaEm)}</b>, <a href={`#/pet/${r.pet.id}/${r.prev.tipo === 'vacina' ? 'vacinas' : 'vermifugos'}`}>{r.pet.nome}</a>, linkCliente(r.cliente.id, r.cliente.nome), r.prev.nome, TIPOS_RETORNO[r.prev.tipo]]), 'Ninguém para avisar agora', mais('retornos', 'Abrir e avisar por WhatsApp')),
+    sumidos: () => tabela(['Cliente', 'Animais', 'Última visita'], sumidos.slice(0, 15).map((x) => [linkCliente(x.cliente.id, x.cliente.nome), x.pets.map((p) => p.nome).join(', ') || '—', x.ultima ? fmtDia(x.ultima) : 'Sem registro']), 'Nenhum cliente sumido', mais('sumidos', 'Abrir e chamar por WhatsApp')),
+    cadastrados: () => tabela(['Data', 'Cliente', 'Animais'], ultimosClientes.map((c) => [fmtDia(c.criadoEm), linkCliente(c.id, c.nome), (petsDe.get(c.id) ?? []).map((p) => p.nome).join(', ') || '—']), 'Nenhum cliente cadastrado'),
+    internados: () => tabela(['Animal', 'Entrada', 'Motivo'], internados.map((p) => [<a href={`#/paciente/${p.id}`}>{p.nome}</a>, fmtDia(p.dataEntrada), p.diagnosticos.join(', ') || p.queixa]), 'Nenhum animal internado', mais('painel', 'Abrir a área de internação')),
+  };
 
   return (
     <div className="pagina">
       {vazio && pode.configurar && <section className="cartao"><h2 className="cartao-titulo">Por onde começar</h2><ol className="passos"><li><a href="#/importar">Traga clientes, animais, produtos e vacinas do sistema antigo</a></li><li><a href="#/ajustes">Confira horários, taxas da maquininha, mensagens e dados fiscais</a></li><li><a href="#/caixa">Abra o caixa</a> e registre o primeiro <a href="#/venda/nova">ticket</a></li></ol></section>}
-      <div className="cl-quadros">
-        <section className="cartao"><h2 className="cartao-titulo">Buscar cliente ou animal</h2>
-          <input id="busca-inicio" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, celular ou CPF" aria-label="Buscar cliente ou animal" autoFocus />
-          {q.trim() ? <div className="lista-simples">{achados.map(({ cliente: c, pets: ps }) => <div key={c.id} className="item-simples"><span className="flex1"><a className="bt-cliente" href={`#/cliente/${c.id}`}>{c.nome}</a></span><span className="chips">{ps.map((p) => <a key={p.id} className="bt-animal" href={`#/pet/${p.id}`}>{p.nome}</a>)}</span></div>)}{!achados.length && <p className="muted">Ninguém encontrado.</p>}</div>
-            : <div className="acoes mt"><a className="btn btn-sucesso" href="#/clientes?novo=1"><UserPlus size={16} /> Cadastrar cliente</a><a className="btn btn-primario" href="#/clientes">Listar todos</a></div>}
+      <div className="ini-cima">
+        <form className="ini-busca" onSubmit={buscar} role="search">
+          <h2>Pesquisar por Cliente/Animal</h2>
+          <div className="ini-campos"><div className="dois">{campo('cliente', 'Nome do cliente')}{campo('animal', 'Nome do animal')}</div><div className="quatro">{campo('cpf', 'CPF', true)}{campo('tel', 'Celular', true)}{campo('cart', 'Nº carteirinha do cliente', true)}{campo('cartPet', 'Nº carteirinha do animal', true)}<button className="btn btn-primario" type="submit">Buscar</button></div></div>
+        </form>
+        <section className="cartao ini-agenda"><div className="secao-cab"><h2 className="cartao-titulo">Agendamentos de hoje</h2><a className="link" href="#/agendamentos">Abrir agenda</a></div>
+          <div className="lista-simples">{doDia.map((a) => { const p = pets.get(a.petId ?? ''); return <a key={a.id} className="item-simples item-link" href="#/agendamentos?modo=dia"><b>{fmtHora(a.inicio)}</b><span className="flex1">{p && <IconePet especie={p.especie} size={14} />} {p?.nome ?? clientes.get(a.clienteId)?.nome} <small className="muted">{TIPOS_AGENDA[a.tipo].r}</small></span><Badge tom={STATUS_AGENDA[a.status].tom}>{STATUS_AGENDA[a.status].r}</Badge></a>; })}{!doDia.length && <p className="muted">Nenhum horário marcado para hoje.</p>}</div>
         </section>
-        {pode.vender && <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Caixa de hoje</h2><a className="link" href="#/caixa">{caixa ? 'Abrir caixa' : 'Caixa fechado'}</a></div><div className="lista-simples">{linha('Recebidos', moeda(soma(recebidos.map((x) => x.pagamento.valor))), 'txt-ok')}{linha('Dinheiro colocado', moeda(movCaixa('suprimento')))}{linha('Dinheiro retirado', moeda(movCaixa('sangria')), 'txt-perigo')}</div></section>}
-        {pode.vender && <section className="cartao"><h2 className="cartao-titulo">Contas até {fmtDia(ate)}</h2><div className="lista-simples">{linha('A receber', <a href="#/receber">{moeda(soma(aReceber.map((x) => x.pagamento.valor)))}</a>)}{pode.gerir && linha('A pagar', <a href="#/financeiro/pagar">{moeda(soma(aPagar.map((l) => l.valor)))}</a>)}{linha('Tickets pendentes', moeda(soma(abertos.map(totalVenda))), abertos.length ? 'txt-perigo' : '')}</div></section>}
       </div>
-      {pode.vender && <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Tickets pendentes no caixa ({abertos.length})</h2><a className="btn btn-sm btn-primario" href="#/vendas">Visualizar todos os tickets</a></div>{abertos.length ? <TabelaTickets vendas={abertos.slice(0, 8)} /> : <p className="muted">Nenhum ticket esperando pagamento.</p>}</section>}
-      <div className="grade-resumo">
-        <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Agendamentos de hoje</h2><a className="link" href="#/agendamentos">Abrir agenda</a></div>
-          <div className="lista-simples">{doDia.map((a) => { const p = pets.get(a.petId ?? ''); return <a key={a.id} className="item-simples item-link" href="#/agendamentos"><b>{fmtHora(a.inicio)}</b><span className="flex1">{p && <IconePet especie={p.especie} size={14} />} {p?.nome ?? ''} <small className="muted">{clientes.get(a.clienteId)?.nome} • {TIPOS_AGENDA[a.tipo].r}{a.profissional && ` • ${a.profissional}`}</small></span><Badge tom={STATUS_AGENDA[a.status].tom}>{STATUS_AGENDA[a.status].r}</Badge></a>; })}{!doDia.length && <p className="muted">Nenhum horário marcado para hoje.</p>}</div>
-        </section>
-        <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Vacinas e retornos para avisar ({avisar.length})</h2><a className="link" href="#/retornos">Ver todos</a></div><div className="lista-simples">{avisar.slice(0, 6).map((r) => <a key={r.prev.id} className="item-simples item-link" href={`#/pet/${r.pet.id}/${r.prev.tipo === 'vacina' ? 'vacinas' : 'vermifugos'}`}><span className="flex1"><b>{r.pet.nome}</b> {r.prev.nome}<small className="bloco muted">{r.cliente.nome} • {TIPOS_RETORNO[r.prev.tipo]}</small></span><Badge tom={r.dias < 0 ? 'perigo' : 'alerta'}>{fmtDia(r.prev.proximaEm)}</Badge></a>)}{!avisar.length && <p className="muted">Ninguém para avisar agora.</p>}</div></section>
-      </div>
-      <div className="grade-resumo">
-        <section className="cartao"><h2 className="cartao-titulo">Últimos clientes cadastrados</h2><table className="tabela tabela-compacta"><thead><tr><th>Data</th><th>Cliente</th><th>Animais</th></tr></thead><tbody>{ultimos.map((c) => <tr key={c.id}><td>{fmtDia(c.criadoEm)}</td><td><a href={`#/cliente/${c.id}`}>{c.nome}</a></td><td>{(petsDe.get(c.id) ?? []).map((p) => p.nome).join(', ') || '—'}</td></tr>)}</tbody></table></section>
-        <section className="cartao"><h2 className="cartao-titulo">Avisos</h2><div className="lista-simples">{pendencias.map((x) => <a key={x.r} className="item-simples item-link" href={`#${x.r}`}><x.i size={17} className={`txt-${x.tom}`} /><span className="flex1">{x.t}</span></a>)}
-          <a className="item-simples item-link" href="#/sumidos"><UserX size={17} /><span className="flex1">{sumidos} cliente(s) sem aparecer há mais de {g.diasSumido} dias</span></a>
-          <a className="item-simples item-link" href="#/painel"><BedDouble size={17} /><span className="flex1">{internados.length} animal(is) internado(s)</span></a></div></section>
+      {pode.vender && <div className="ini-quadros">
+        <section className="cartao ini-venda"><h2>Venda rápida</h2><ShoppingCart size={64} strokeWidth={1.5} aria-hidden /><p className="muted">Produto ou serviço sem abrir ficha.</p><a className="btn btn-primario" href="#/venda/nova">Efetuar venda rápida</a></section>
+        <section className="cartao ini-caixa"><div className="secao-cab"><h2>Caixa</h2><span className="muted">{fmtDia(hoje)}</span></div>
+          <div><b>Recebidos:</b> {dinheiro(recebidos)}</div><div><b>Suprimentos:</b> {dinheiro(mov('suprimento'))}</div><div className="linha-inline"><span className="flex1"><b>{pode.gerir ? 'Despesas + Sangria' : 'Sangria'}:</b> {dinheiro(saidas)}</span><button className="btn-icone" aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} title={oculto ? 'Mostrar valores' : 'Esconder valores'} onClick={() => { localStorage.setItem('vetclin-caixa-oculto', oculto ? '0' : '1'); setOculto(!oculto); }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
+          <strong className="ini-total">{dinheiro(soma([recebidos, mov('suprimento'), -saidas]))}</strong>
+          <a className="btn btn-contorno" href="#/caixa">{caixa ? 'Conferir detalhes' : 'Abrir o caixa'}</a></section>
+        <section className="cartao ini-contas"><h2>{pode.gerir ? 'Contas a Pagar ou Receber' : 'Contas a Receber'} (dos próximos 4 dias)</h2>
+          <div className="lista-simples">{contas.slice(0, 5).map((x) => <a key={x.id} className="item-simples item-link" href={`#/${x.rota}`}><b className={`flex1 ${x.pagar ? 'txt-perigo' : 'txt-ok'}`}>{x.nome}</b><small className="muted">{x.data < hoje ? 'venceu em ' : ''}{fmtDia(x.data)}</small><span className={`etiqueta ${x.pagar ? 'pagar' : 'receber'}`}>{x.pagar ? 'Pagar' : 'Receber'}</span><span>{moeda(x.valor)}</span></a>)}{!contas.length && <p className="muted">Nada vencendo até {fmtDia(ate)}.</p>}</div>
+          <div className="ini-contas-pe">{contas.length > 5 && <span className="muted">mais {contas.length - 5}</span>}{pode.gerir && <a href="#/financeiro/pagar">Ver contas a pagar</a>}<a href="#/receber">Ver contas a receber</a></div></section>
+      </div>}
+      <div className="ini-baixo">
+        <div className="lista-grupo">{lista.map(([k, r, n]) => <button key={k} className={ativo === k ? 'ativo' : ''} aria-pressed={ativo === k} onClick={() => setVer(k)}>{r}{!!n && <span className="cl-conta">{n}</span>}</button>)}</div>
+        <section className="cartao"><h2 className="ini-titulo">{ativo === 'ultimos' ? 'Últimos Tickets registrados' : lista.find(([k]) => k === ativo)![1]}</h2>{conteudo[ativo]()}</section>
       </div>
     </div>
   );
