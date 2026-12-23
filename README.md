@@ -24,6 +24,9 @@ Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, 
 | **Nota fiscal** | NFC-e dos produtos (e NFS-e dos serviços, opcional) emitida sozinha quando todos os pagamentos da venda são marcados como recebidos. Usa a [Focus NFe](https://focusnfe.com.br). |
 | **Estoque** | Lotes e validade, estoque mínimo, sugestão de compra, uso interno, entrada pelo XML do fornecedor. |
 | **Financeiro** | Resultado, contas a pagar e receber, fluxo de caixa, comissões, itens mais vendidos. |
+| **Metas** | Todo mês calcula uma meta realista de faturamento pela média dos últimos meses, época do ano e crescimento de 3% a 10%. Mostra quanto falta, quanto precisa por dia e a previsão. |
+| **Funcionários e acessos** | Cargo, permissões marcadas uma a uma, login e comissão por tipo de serviço de cada pessoa. |
+| **Conferência do cadastro** | CPF válido e não repetido, data de nascimento e bloqueio de menor de 18 anos. |
 | **Conta da internação** | Lança diárias e medicações aplicadas no ticket do paciente (ficha do animal > Internação). |
 | **Importar dados** | Traz clientes, pets, produtos e vacinas de planilhas de outro sistema, sem duplicar. |
 
@@ -61,7 +64,7 @@ Com as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas, o
 
 - **Login** por profissional (Supabase Auth), com “Esqueci minha senha”.
 - **Painel administrativo**: criar usuários, liberar/bloquear acesso, histórico de atividades (quem checou, prescreveu, deu alta) e backup.
-- **Níveis de acesso**: Administrador, Médico-veterinário, Auxiliar/Enfermagem e Recepção/Caixa. As regras valem também no banco (RLS + gatilhos em `supabase/schema.sql`), não só nas telas.
+- **Níveis de acesso**: Administrador, Médico-veterinário, Auxiliar/Enfermagem e Recepção/Caixa, com permissões que podem ser ligadas e desligadas por pessoa (`perfis.permissoes`). As regras valem também no banco (RLS + gatilhos em `supabase/schema.sql`), não só nas telas.
 - **Tempo real**: todos os computadores e celulares veem as mudanças na hora.
 - **Modo sem internet**: o app fica instalado no aparelho (PWA), os dados ficam numa cópia local (IndexedDB) e as alterações são enviadas sozinhas quando a conexão volta, com mesclagem automática quando duas pessoas mexem no mesmo paciente.
 

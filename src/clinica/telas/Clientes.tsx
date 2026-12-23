@@ -164,7 +164,7 @@ export function ClienteFicha({ id, aba = 'animais' }: { id: string; aba?: string
       {ativa === 'agenda' && <AgendaPacotes c={c} pets={pets} />}
       {ativa === 'anotacoes' && <AnotacoesCliente key={c.id} c={c} />}
       {ativa === 'recibo' && <Recibo key={c.id} c={c} vendas={finalizadas} pets={pets} />}
-      {ativa === 'cadastro' && <><h2>Cadastro</h2><ClienteForm key={n} existente={c} emPagina onFechar={() => setN(n + 1)} />{pode.gerir && <button className="btn btn-perigo alinha-inicio" onClick={excluir}><Trash2 size={16} /> Excluir cliente</button>}</>}
+      {ativa === 'cadastro' && <><h2>Cadastro</h2><ClienteForm key={n} existente={c} emPagina onFechar={() => setN(n + 1)} />{pode.excluir && <button className="btn btn-perigo alinha-inicio" onClick={excluir}><Trash2 size={16} /> Excluir cliente</button>}</>}
 
       {(novoPet || editar) && <PetForm clienteId={c.id} existente={editar ?? undefined} onFechar={() => { setNovoPet(false); setEditar(null); }} />}
     </div>

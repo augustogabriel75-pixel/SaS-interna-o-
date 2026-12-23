@@ -4,7 +4,7 @@
  * Quando outra pessoa altera o mesmo documento, as alterações pendentes são refeitas em cima da versão nova.
  */
 import { mesclar } from '../lib/merge';
-import { COLECOES, type Colecao, type Colecoes, type Operacao } from './tipos';
+import { COLECOES, type Colecao, type Colecoes, type Meta, type Operacao } from './tipos';
 
 export interface Linha { colecao: Colecao; id: string; versao: number; base?: unknown; dados: unknown; excluido?: boolean }
 export interface LinhaServidor { colecao: Colecao; id: string; versao: number; dados: unknown; excluido: boolean; atualizado_em?: string }
@@ -129,7 +129,9 @@ export class Banco {
     let excluido = !!maisNova.excluido;
     for (const o of pendentes) {
       // mensalidade criada em dois aparelhos: vale a que chegou primeiro, que já pode ter sido paga ou cancelada
-      const refeito = antes === undefined && atual !== undefined && o.colecao === 'vendas' && o.id.startsWith('mens-') ? atual : mesclar(antes, o.dados, atual);
+      // o mesmo vale para a meta calculada, que não pode passar por cima da que alguém definiu
+      const automatico = (o.colecao === 'vendas' && o.id.startsWith('mens-')) || (o.colecao === 'metas' && (o.dados as Meta).automatica);
+      const refeito = antes === undefined && atual !== undefined && automatico ? atual : mesclar(antes, o.dados, atual);
       antes = o.dados;
       o.dados = refeito;
       atual = refeito;
@@ -196,6 +198,16 @@ export class Banco {
     if (l.versao === 0 && !pendente) this.linhas.delete(k);
     else if (l.versao > 0) this.aplicar({ colecao: o.colecao, id: o.id, versao: l.versao, dados: l.base, excluido: false }, o.dados);
     this.sujas.add(k);
+  }
+
+  /** Mudou o que a pessoa pode ver: apaga do aparelho o que ela não vê mais e busca tudo de novo */
+  async mudarAcesso(ocultas: Colecao[]) {
+    if (!this.pronto) return false;
+    for (const [k, l] of this.linhas) if (ocultas.includes(l.colecao)) { this.linhas.delete(k); this.sujas.add(k); }
+    this.cursor = undefined;
+    this.mudou(ocultas);
+    this.salvarJa();
+    return this.sincronizar();
   }
 
   async sincronizar() {

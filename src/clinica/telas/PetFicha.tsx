@@ -221,7 +221,7 @@ function Anotacoes({ pet }: { pet: Pet }) {
     <div className="aba-conteudo"><h2>Anotações</h2>
       <Campo rotulo="Nova anotação"><textarea id="nota-texto" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} /></Campo>
       <button className="btn btn-sucesso alinha-inicio" disabled={!texto.trim()} onClick={() => { gravar({ colecao: 'documentos', dados: { id: novoId(), clienteId: pet.clienteId, petId: pet.id, tipo: 'anotacao', titulo: 'Anotação', texto: texto.trim(), data: new Date().toISOString(), autor: eu } }); setTexto(''); }}>Cadastrar anotação</button>
-      {lista.length > 0 && <div className="tabela-wrap"><table className="tabela"><thead><tr><th>Data</th><th>Anotação</th><th>Por</th><th /></tr></thead><tbody>{lista.map((d) => <tr key={d.id}><td>{fmtDataHora(d.data)}</td><td className="pre">{d.texto}</td><td>{d.autor}</td><td>{pode.gerir && <button className="btn-icone perigo" aria-label="Excluir anotação" onClick={async () => (await confirmar({ titulo: 'Excluir esta anotação?', botao: 'Excluir', perigo: true })) && gravar({ colecao: 'documentos', dados: d, excluir: true })}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table></div>}
+      {lista.length > 0 && <div className="tabela-wrap"><table className="tabela"><thead><tr><th>Data</th><th>Anotação</th><th>Por</th><th /></tr></thead><tbody>{lista.map((d) => <tr key={d.id}><td>{fmtDataHora(d.data)}</td><td className="pre">{d.texto}</td><td>{d.autor}</td><td>{pode.excluir && <button className="btn-icone perigo" aria-label="Excluir anotação" onClick={async () => (await confirmar({ titulo: 'Excluir esta anotação?', botao: 'Excluir', perigo: true })) && gravar({ colecao: 'documentos', dados: d, excluir: true })}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table></div>}
     </div>
   );
 }
@@ -262,7 +262,7 @@ function ItemAtendimento({ a, pet, aberto }: { a: Atendimento; pet: Pet; aberto?
         <div className="acoes">
           <button className="btn btn-sm btn-secundario" onClick={() => imprimirDocumento(`${a.tipo} — ${pet.nome}`, atendimentoHtml(a, pet, cliente, assinatura(db.config, a.veterinario)), db.config)}><Printer size={14} /> Imprimir</button>
           {pode.atender && <button className="btn btn-sm btn-secundario" onClick={() => ir(`/atender/${pet.id}?editar=${a.id}`)}><Pencil size={14} /> Editar</button>}
-          {pode.gerir && <button className="btn-icone perigo" aria-label="Excluir atendimento" onClick={async () => (await confirmar({ titulo: 'Excluir este atendimento?', botao: 'Excluir', perigo: true })) && gravar({ colecao: 'atendimentos', dados: a, excluir: true })}><Trash2 size={15} /></button>}
+          {pode.excluir && <button className="btn-icone perigo" aria-label="Excluir atendimento" onClick={async () => (await confirmar({ titulo: 'Excluir este atendimento?', botao: 'Excluir', perigo: true })) && gravar({ colecao: 'atendimentos', dados: a, excluir: true })}><Trash2 size={15} /></button>}
         </div>
       </div>
     </details>
@@ -461,7 +461,7 @@ function Documentos({ pet, cliente, titulo, botao, vazio, tipos }: { pet: Pet; c
           <button className="btn btn-sm btn-secundario" onClick={() => imprimir(d)}><Printer size={14} /> Imprimir</button>
           {cliente && !d.controlada && <BotaoZap telefone={cliente.telefone} texto={`*${d.titulo}* — ${pet.nome}\n\n${d.texto}${d.obs ? `\n\n${d.obs}` : ''}\n\n_${assinatura(db.config, d.autor)}_\n${db.config.clinica}`} rotulo="Enviar" />}
           {(pode.atender || !clinicos.includes(d.tipo)) && <button className="btn-icone" aria-label={`Editar ${d.titulo}`} onClick={() => abrir(d)}><Pencil size={15} /></button>}
-          {pode.gerir && <button className="btn-icone perigo" aria-label={`Excluir ${d.titulo}`} onClick={async () => (await confirmar({ titulo: `Excluir ${d.titulo}?`, botao: 'Excluir', perigo: true })) && gravar({ colecao: 'documentos', dados: d, excluir: true })}><Trash2 size={15} /></button>}
+          {pode.excluir && <button className="btn-icone perigo" aria-label={`Excluir ${d.titulo}`} onClick={async () => (await confirmar({ titulo: `Excluir ${d.titulo}?`, botao: 'Excluir', perigo: true })) && gravar({ colecao: 'documentos', dados: d, excluir: true })}><Trash2 size={15} /></button>}
         </div></td></tr>))}</tbody></table></div>}
     </div>
   );
@@ -522,7 +522,7 @@ function Arquivos({ pet, grupo }: { pet: Pet; grupo: keyof typeof ARQUIVOS }) {
       <small className="muted">Até {LIMITE_MB} MB por arquivo.</small>
       {!lista.length ? <p className="aviso-vazio">{t.vazio}</p> : <div className="lista-simples">{lista.map((a) => (
         <div key={a.id} className="item-simples"><Paperclip size={16} /><span className="flex1"><b>{a.nome}</b><small className="bloco muted">{fmtDataHora(a.data)} • {a.por} • {(a.tamanho / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB</small></span><button className="btn btn-sm btn-secundario" onClick={() => abrir(a)}><Download size={14} /> Baixar</button>
-          {pode.gerir && <button className="btn-icone perigo" aria-label="Excluir" onClick={async () => { if (!(await confirmar({ titulo: `Excluir ${a.nome}?`, botao: 'Excluir', perigo: true }))) return; if (a.caminho) await supabase.storage.from('anexos').remove([a.caminho]); gravar({ colecao: 'anexos', dados: a, excluir: true }); }}><Trash2 size={15} /></button>}</div>
+          {pode.excluir && <button className="btn-icone perigo" aria-label="Excluir" onClick={async () => { if (!(await confirmar({ titulo: `Excluir ${a.nome}?`, botao: 'Excluir', perigo: true }))) return; if (a.caminho) await supabase.storage.from('anexos').remove([a.caminho]); gravar({ colecao: 'anexos', dados: a, excluir: true }); }}><Trash2 size={15} /></button>}</div>
       ))}</div>}
     </div>
   );

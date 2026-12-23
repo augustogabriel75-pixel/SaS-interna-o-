@@ -149,10 +149,11 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
     else setV((a) => ({ ...a, numero: existente.numero, itens: [...a.itens, ...existente.itens.filter((i) => !a.itens.some((x) => x.id === i.id) && !base.itens.some((x) => x.id === i.id))] }));
   }
 
+  const comissionado = (produtoId: string, pct?: number) => !!pct || g.categoriasComissao.includes('*') || g.categoriasComissao.includes(produtos.get(produtoId)?.categoria ?? '');
   const addProduto = (p: Produto) => {
-    const igual = v.itens.find((i) => i.produtoId === p.id && (!i.desconto || i.plano) && i.preco === p.preco && !i.profissional);
+    const igual = v.itens.find((i) => i.produtoId === p.id && (!i.desconto || i.plano) && i.preco === p.preco && (!i.profissional || (i.profissional === eu && p.tipo === 'produto')));
     if (igual) setItem(igual.id, { qtd: igual.qtd + 1 });
-    else set({ itens: [...v.itens, itemDe(p, p.comissaoPct ? { profissional: eu } : {})] });
+    else set({ itens: [...v.itens, itemDe(p, comissionado(p.id, p.comissaoPct) ? { profissional: eu } : {})] });
   };
   const salvar = (status: 'aberta' | 'orcamento') => {
     if (!v.itens.length) return toast('Adicione pelo menos um item', 'erro');
@@ -214,9 +215,9 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
                 {(falta || !!p?.recorrenciaDias) && <small className="bloco muted">{falta && <span className="txt-perigo">Estoque: {(sal.get(i.produtoId) ?? 0).toLocaleString('pt-BR')} </span>}{p?.recorrenciaDias ? `Avisa retorno em ${p.recorrenciaDias} dias` : ''}</small>}
                 {i.plano ? (() => { const s = situacao(i.petId ?? v.petId); const c = s?.plano.coberturas.find((y) => y.id === i.plano!.coberturaId); return <small className="bloco txt-ok" title={c && textoCobertura(c, ctxPlano.produtos)}>{i.plano!.nome}{i.plano!.qtd < i.qtd && `: ${i.plano!.qtd.toLocaleString('pt-BR')} de ${i.qtd.toLocaleString('pt-BR')} coberto(s)`} <button type="button" className="link" onClick={() => setItem(i.id, { plano: undefined, desconto: 0, semPlano: true })}>não usar</button></small>; })()
                   : i.semPlano && <small className="bloco muted">Sem o plano <button type="button" className="link" onClick={() => setItem(i.id, { semPlano: undefined, desconto: 0 })}>usar o plano</button></small>}
-                {((pets.length > 1 && !(naFicha && petId)) || i.tipo === 'servico' || !!i.comissaoPct) && <div className="iv-extra">
+                {((pets.length > 1 && !(naFicha && petId)) || i.tipo === 'servico' || comissionado(i.produtoId, i.comissaoPct)) && <div className="iv-extra">
                   {pets.length > 1 && !(naFicha && petId) && <select aria-label="Pet do item" value={i.petId ?? ''} onChange={(e) => setItem(i.id, { petId: e.target.value || undefined })}><option value="">{pets.find((x) => x.id === v.petId)?.nome ?? 'Qual animal?'}</option>{pets.filter((x) => x.id !== v.petId).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
-                  {(i.tipo === 'servico' || !!i.comissaoPct) && <SelProfissional valor={i.profissional} onChange={(x) => setItem(i.id, { profissional: x })} vazio="Feito por" />}
+                  {(i.tipo === 'servico' || comissionado(i.produtoId, i.comissaoPct)) && <SelProfissional valor={i.profissional} onChange={(x) => setItem(i.id, { profissional: x })} vazio="Feito por" />}
                 </div>}
               </td>
               <td data-r="Qtd"><Num valor={i.qtd} onChange={(n) => setItem(i.id, { qtd: n })} aria-label={`Quantidade de ${i.nome}`} /></td>
@@ -384,7 +385,7 @@ function Fechada({ v }: { v: Venda }) {
         <button className="btn btn-secundario" onClick={() => imprimirVenda(v, cliente, pets, db.config)}><Printer size={16} /> Folha A4</button>
         <button className="btn btn-secundario" onClick={() => imprimirCupom(v, pets, db.config)}><Printer size={16} /> Térmica</button>
         {cliente && <BotaoZap telefone={cliente.telefone} texto={recibo} rotulo="Enviar recibo" />}
-        {pode.gerir && v.status === 'finalizada' && <button className="btn btn-perigo" onClick={() => setCancelar(true)}><Ban size={16} /> Cancelar ticket</button>}
+        {pode.cancelar && v.status === 'finalizada' && <button className="btn btn-perigo" onClick={() => setCancelar(true)}><Ban size={16} /> Cancelar ticket</button>}
       </Cabecalho>
       {v.status === 'cancelada' && <div className="alerta-box"><span>Cancelada em {fmtDia(v.canceladaEm)}: {v.motivoCancelamento}</span></div>}
       <div className="venda-layout">
@@ -400,7 +401,7 @@ function Fechada({ v }: { v: Venda }) {
           <section className="cartao"><h2 className="cartao-titulo">Pagamentos</h2>
             <div className="lista-simples">{v.pagamentos.map((p) => (
               <div key={p.id} className="item-simples"><span className="flex1"><b>{FORMAS[p.forma]}</b>{p.parcelas && p.parcelas > 1 ? ` em ${p.parcelas}x` : ''}<small className="bloco muted">{p.recebido ? `Recebido em ${fmtDia(p.recebidoEm)}${p.recebidoPor ? ` por ${p.recebidoPor}` : ''}` : `Vence em ${fmtDia(p.vencimento)}`}</small></span><b>{moeda(p.valor)}</b>
-                {v.status === 'finalizada' && (p.recebido ? <><Badge tom="ok">Recebido</Badge>{pode.gerir && <button className="btn-icone" title="Desfazer recebimento" aria-label="Desfazer recebimento" onClick={async () => { if (!(await confirmar({ titulo: 'Desfazer este recebimento?', texto: notas.some((n) => n.status === 'autorizada') ? 'A nota fiscal já emitida continua valendo.' : undefined, botao: 'Desfazer' }))) return; gravar({ colecao: 'vendas', dados: comQuitacao({ ...v, pagamentos: v.pagamentos.map((x) => (x.id === p.id ? { ...x, recebido: false, recebidoEm: undefined, recebidoPor: undefined, caixaId: undefined, vencimento: dia() } : x)) }) }); }}><Undo2 size={16} /></button>}</>
+                {v.status === 'finalizada' && (p.recebido ? <><Badge tom="ok">Recebido</Badge>{pode.cancelar && <button className="btn-icone" title="Desfazer recebimento" aria-label="Desfazer recebimento" onClick={async () => { if (!(await confirmar({ titulo: 'Desfazer este recebimento?', texto: notas.some((n) => n.status === 'autorizada') ? 'A nota fiscal já emitida continua valendo.' : undefined, botao: 'Desfazer' }))) return; gravar({ colecao: 'vendas', dados: comQuitacao({ ...v, pagamentos: v.pagamentos.map((x) => (x.id === p.id ? { ...x, recebido: false, recebidoEm: undefined, recebidoPor: undefined, caixaId: undefined, vencimento: dia() } : x)) }) }); }}><Undo2 size={16} /></button>}</>
                   : pode.vender && <button className="btn btn-sm btn-sucesso" onClick={() => setReceber(p)}>Marcar recebido</button>)}</div>
             ))}{!v.pagamentos.length && <p className="muted">Sem valor a receber.</p>}</div>
           </section>

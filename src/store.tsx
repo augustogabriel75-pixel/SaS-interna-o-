@@ -161,8 +161,11 @@ function demo(): Paciente[] {
 function novoDB(comDemo = true): DB {
   const config = structuredClone(CONFIG_PADRAO);
   if (comDemo) {
-    config.gestao = { fiscal: { ...GESTAO_PADRAO.fiscal, ativo: true } };
-    config.equipe = [{ id: 'demo-vet', nome: EXEMPLO, funcao: 'veterinario', crmv: 'CRMV-TO 0000', ativo: true }];
+    config.gestao = { fiscal: { ...GESTAO_PADRAO.fiscal, ativo: true }, categoriasComissao: ['Antiparasitários', 'Consultas', 'Exames', 'Rações', 'Vacinas'] };
+    config.equipe = [
+      { id: 'demo-vet', nome: EXEMPLO, funcao: 'veterinario', crmv: 'CRMV-TO 0000', ativo: true },
+      { id: 'demo-atendente', nome: 'Atendente (exemplo)', funcao: 'outro', cargo: 'atendente', papel: 'recepcao', permissoes: { estoque: false }, ativo: true },
+    ];
   }
   return { versao: 2, config, pacientes: comDemo ? demo() : [], usuarioAtual: comDemo ? EXEMPLO : '' };
 }
@@ -323,6 +326,9 @@ function equipeDePerfis(perfis: Perfil[]): Profissional[] {
     telefone: p.telefone ?? undefined,
     email: p.email ?? undefined,
     ativo: p.ativo,
+    cargo: p.funcao,
+    papel: p.papel,
+    permissoes: p.permissoes,
   }));
 }
 

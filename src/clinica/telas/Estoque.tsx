@@ -29,15 +29,15 @@ export default function Estoque({ aba, cadastrar, ver }: { aba?: string; cadastr
     { id: 'movimentos', rotulo: 'Movimentações', icone: <History size={16} /> },
     { id: 'compras', rotulo: 'Compras', icone: <PackagePlus size={16} /> },
     { id: 'fornecedores', rotulo: 'Fornecedores', icone: <Truck size={16} /> },
-  ] as { id: Aba; rotulo: string; icone: ReactNode; contador?: number }[]).filter((a) => pode.vender || ['itens', 'validade', 'movimentos'].includes(a.id));
+  ] as { id: Aba; rotulo: string; icone: ReactNode; contador?: number }[]).filter((a) => pode.estoque || ['itens', 'validade', 'movimentos'].includes(a.id));
   const ativa = abas.find((a) => a.id === aba)?.id ?? 'itens';
   return (
     <div className="pagina">
       <Cabecalho titulo="Estoque">
-        {pode.vender && <button className="btn btn-secundario" onClick={() => ir('/compra/nova')}><FileUp size={16} /> Entrada de mercadoria</button>}
+        {pode.estoque && <button className="btn btn-secundario" onClick={() => ir('/compra/nova')}><FileUp size={16} /> Entrada de mercadoria</button>}
       </Cabecalho>
       <Abas<Aba> abas={abas} ativa={ativa} onChange={(a) => ir(`/estoque/${a}`)} />
-      {ativa === 'itens' && <Itens cadastrar={cadastrar && pode.vender} ver={ver} />}
+      {ativa === 'itens' && <Itens cadastrar={cadastrar && pode.estoque} ver={ver} />}
       {ativa === 'comprar' && <Comprar lista={comprar} />}
       {ativa === 'validade' && <Validade lista={vencendo} dias={g.diasAvisoValidade} />}
       {ativa === 'movimentos' && <Movimentos />}
@@ -73,17 +73,17 @@ function Itens({ cadastrar, ver }: { cadastrar?: boolean; ver?: string }) {
         <CampoBusca valor={q} onChange={setQ} placeholder="Nome, categoria ou código de barras" />
         <Chips valor={filtro} onChange={setFiltro} opcoes={opcoes(FILTROS_ITENS)} />
         <button className="btn btn-secundario" onClick={() => baixarCsv('estoque.csv', [['Nome', 'Tipo', 'Categoria', 'Código de barras', 'NCM', 'Custo', 'Preço', 'Saldo', 'Mínimo'], ...lista.map((p) => [p.nome, p.tipo === 'produto' ? 'Produto' : 'Serviço', p.categoria, p.codigoBarras, p.fiscal.ncm, p.custo, p.preco, p.controlaEstoque ? sal.get(p.id) ?? 0 : undefined, p.controlaEstoque ? p.estoqueMinimo : undefined])])}><Download size={16} /> Excel</button>
-        {pode.vender && <button className="btn btn-primario" onClick={() => setForm({})}><Plus size={16} /> Novo item</button>}
+        {pode.estoque && <button className="btn btn-primario" onClick={() => setForm({})}><Plus size={16} /> Novo item</button>}
       </div>
-      {pode.gerir && <small className="muted">Mercadoria em estoque a preço de custo: <b>{moeda(valor)}</b></small>}
+      {pode.financeiro && <small className="muted">Mercadoria em estoque a preço de custo: <b>{moeda(valor)}</b></small>}
       {!lista.length ? <Vazio icone={<Package size={34} />} titulo={produtos.length ? 'Nada encontrado' : 'Nenhum produto ou serviço cadastrado'} texto={produtos.length ? undefined : 'Cadastre, importe a planilha do sistema antigo ou dê entrada pelo XML da nota do fornecedor.'} /> : (
-        <div className="cartao tabela-wrap"><table className="tabela"><thead><tr><th>Item</th><th>Aviso de retorno</th>{pode.gerir && <th className="num">Custo</th>}<th className="num">Preço</th><th className="num">Estoque</th><th /></tr></thead><tbody>
+        <div className="cartao tabela-wrap"><table className="tabela"><thead><tr><th>Item</th><th>Aviso de retorno</th>{pode.financeiro && <th className="num">Custo</th>}<th className="num">Preço</th><th className="num">Estoque</th><th /></tr></thead><tbody>
           {visiveis.map((p) => { const s = sal.get(p.id) ?? 0; return (
             <tr key={p.id}>
               <td><strong>{p.nome}</strong><small className="bloco muted">{p.categoria}{p.tipo === 'servico' ? ' • serviço' : ''}{p.tipo === 'produto' && !p.fiscal.ncm && <span className="txt-alerta"> • sem NCM</span>}</small></td>
-              <td>{p.recorrenciaDias ? `${p.recorrenciaDias} dias` : '—'}</td>{pode.gerir && <td className="num">{moeda(p.custo)}</td>}<td className="num"><b>{moeda(p.preco)}</b></td>
+              <td>{p.recorrenciaDias ? `${p.recorrenciaDias} dias` : '—'}</td>{pode.financeiro && <td className="num">{moeda(p.custo)}</td>}<td className="num"><b>{moeda(p.preco)}</b></td>
               <td className="num">{p.controlaEstoque ? <Badge tom={s <= 0 ? 'perigo' : s <= p.estoqueMinimo ? 'alerta' : 'ok'}>{s.toLocaleString('pt-BR')} {p.unidade}</Badge> : '—'}</td>
-              <td><div className="acoes-linha">{p.controlaEstoque && <button className="btn-icone" title="Movimentar estoque" aria-label={`Movimentar ${p.nome}`} onClick={() => setMov(p)}><ArrowDownUp size={16} /></button>}{pode.vender && <button className="btn-icone" title="Editar" aria-label={`Editar ${p.nome}`} onClick={() => setForm(p)}><Pencil size={16} /></button>}</div></td>
+              <td><div className="acoes-linha">{p.controlaEstoque && <button className="btn-icone" title="Movimentar estoque" aria-label={`Movimentar ${p.nome}`} onClick={() => setMov(p)}><ArrowDownUp size={16} /></button>}{pode.estoque && <button className="btn-icone" title="Editar" aria-label={`Editar ${p.nome}`} onClick={() => setForm(p)}><Pencil size={16} /></button>}</div></td>
             </tr>); })}
         </tbody></table></div>
       )}
@@ -132,7 +132,7 @@ export function ProdutoForm({ inicial, onFechar, onSalvo, semSaldo }: { inicial:
     onFechar();
   };
   return (
-    <Modal aberto largo onFechar={onFechar} titulo={f.id ? 'Editar item' : 'Novo item'} rodape={<>{f.id && (pode.gerir || usado || temMov) && <button className="btn btn-fantasma" onClick={remover}>{!f.ativo ? 'Reativar' : usado || temMov ? 'Desativar' : 'Excluir'}</button>}<span className="flex1" /><button className="btn btn-secundario" onClick={onFechar}>Cancelar</button><button id="btn-salvar-produto" className="btn btn-primario" onClick={salvar}>Salvar</button></>}>
+    <Modal aberto largo onFechar={onFechar} titulo={f.id ? 'Editar item' : 'Novo item'} rodape={<>{f.id && (pode.excluir || usado || temMov) && <button className="btn btn-fantasma" onClick={remover}>{!f.ativo ? 'Reativar' : usado || temMov ? 'Desativar' : 'Excluir'}</button>}<span className="flex1" /><button className="btn btn-secundario" onClick={onFechar}>Cancelar</button><button id="btn-salvar-produto" className="btn btn-primario" onClick={salvar}>Salvar</button></>}>
       <div className="grade-form g4">
         <Campo rotulo="Tipo" span={4}><Chips<Produto['tipo']> permitirLimpar={false} valor={f.tipo} onChange={(v) => v && set({ tipo: v, categoria: v === 'servico' ? 'Consultas' : 'Medicamentos', unidade: 'UN' })} opcoes={[{ v: 'produto', r: 'Produto' }, { v: 'servico', r: 'Serviço' }]} /></Campo>
         <Campo rotulo="Nome *" span={2}><input id="prod-nome" value={f.nome} onChange={(e) => set({ nome: e.target.value })} /></Campo>
@@ -197,7 +197,7 @@ function Movimentar({ produto: p, onFechar }: { produto: Produto; onFechar: () =
   return (
     <Modal aberto onFechar={onFechar} titulo={p.nome} rodape={<><span className="flex1">Saldo: <b>{saldo.toLocaleString('pt-BR')} {p.unidade}</b>{dif !== 0 && qtd !== undefined && <> → <b>{r3(saldo + dif).toLocaleString('pt-BR')}</b></>}</span><button className="btn btn-secundario" onClick={onFechar}>Cancelar</button><button id="btn-movimentar" className="btn btn-primario" onClick={salvar}>Confirmar</button></>}>
       <div className="grade-form g2">
-        <Campo rotulo="O que aconteceu?" span={2}><Chips permitirLimpar={false} valor={tipo} onChange={(v) => { if (v) { setTipo(v); setQtd(undefined); } }} opcoes={[{ v: 'uso_interno' as const, r: 'Usado na clínica' }, ...(pode.vender ? [{ v: 'perda' as const, r: 'Perda / vencido' }, { v: 'ajuste' as const, r: 'Contei o estoque' }] : [])]} /></Campo>
+        <Campo rotulo="O que aconteceu?" span={2}><Chips permitirLimpar={false} valor={tipo} onChange={(v) => { if (v) { setTipo(v); setQtd(undefined); } }} opcoes={[{ v: 'uso_interno' as const, r: 'Usado na clínica' }, ...(pode.estoque ? [{ v: 'perda' as const, r: 'Perda / vencido' }, { v: 'ajuste' as const, r: 'Contei o estoque' }] : [])]} /></Campo>
         <Campo rotulo={tipo === 'ajuste' ? 'Quantidade contada' : 'Quantidade que saiu'}><Num id="mov-qtd" valor={qtd} onChange={setQtd} /></Campo>
         <Campo rotulo="Lote"><select value={lote} onChange={(e) => setLote(e.target.value)}><option value="auto">{tipo === 'ajuste' ? 'Total do produto' : 'O que vence primeiro'}</option>{lotes.map((l, i) => <option key={i} value={i}>{l.lote ?? 'Sem lote'} ({l.qtd.toLocaleString('pt-BR')}){l.validade ? ` val. ${fmtDia(l.validade)}` : ''}</option>)}</select></Campo>
         <Campo rotulo={tipo === 'perda' ? 'Motivo *' : 'Observação'} span={2}><input value={obs} onChange={(e) => setObs(e.target.value)} /></Campo>
@@ -269,7 +269,7 @@ function Fornecedores() {
   return (
     <div className="aba-conteudo">
       <div className="acoes"><button className="btn btn-primario" onClick={() => setF({ id: novoId(), nome: '' })}><Plus size={16} /> Novo fornecedor</button></div>
-      {!lista.length ? <Vazio icone={<Truck size={34} />} titulo="Nenhum fornecedor" texto="Ao importar o XML de uma nota, o fornecedor é cadastrado sozinho." /> : <div className="cartao lista-simples">{lista.map((x) => <div key={x.id} className="item-simples"><span className="flex1"><b>{x.nome}</b><small className="bloco muted">{[x.cnpj, x.telefone, x.email, x.contato].filter(Boolean).join(' • ')}</small></span><button className="btn-icone" aria-label="Editar" onClick={() => setF(x)}><Pencil size={15} /></button>{pode.gerir && <button className="btn-icone perigo" aria-label="Excluir" onClick={async () => (await confirmar({ titulo: `Excluir ${x.nome}?`, botao: 'Excluir', perigo: true })) && gravar({ colecao: 'fornecedores', dados: x, excluir: true })}><Trash2 size={15} /></button>}</div>)}</div>}
+      {!lista.length ? <Vazio icone={<Truck size={34} />} titulo="Nenhum fornecedor" texto="Ao importar o XML de uma nota, o fornecedor é cadastrado sozinho." /> : <div className="cartao lista-simples">{lista.map((x) => <div key={x.id} className="item-simples"><span className="flex1"><b>{x.nome}</b><small className="bloco muted">{[x.cnpj, x.telefone, x.email, x.contato].filter(Boolean).join(' • ')}</small></span><button className="btn-icone" aria-label="Editar" onClick={() => setF(x)}><Pencil size={15} /></button>{pode.financeiro && <button className="btn-icone perigo" aria-label="Excluir" onClick={async () => (await confirmar({ titulo: `Excluir ${x.nome}?`, botao: 'Excluir', perigo: true })) && gravar({ colecao: 'fornecedores', dados: x, excluir: true })}><Trash2 size={15} /></button>}</div>)}</div>}
       <Modal aberto={!!f} onFechar={() => setF(null)} titulo="Fornecedor" rodape={<><span className="flex1" /><button className="btn btn-secundario" onClick={() => setF(null)}>Cancelar</button><button className="btn btn-primario" onClick={() => { if (!f!.nome.trim()) return toast('Informe o nome', 'erro'); gravar({ colecao: 'fornecedores', dados: f! }); setF(null); }}>Salvar</button></>}>
         <div className="grade-form g2">{campo('nome', 'Nome *')}{campo('cnpj', 'CNPJ')}{campo('telefone', 'Telefone')}{campo('email', 'E-mail')}{campo('contato', 'Vendedor / contato')}{campo('obs', 'Observações')}</div>
       </Modal>
@@ -328,7 +328,7 @@ export function CompraNova() {
     if (!forn) { forn = { id: novoId(), nome: cab.fornecedor.trim(), cnpj: cab.cnpj || undefined, telefone: cab.telefone || undefined }; ops.push({ colecao: 'fornecedores', dados: forn }); }
     const compra: Compra = { id: novoId(), fornecedorId: forn.id, fornecedorNome: forn.nome, numeroNota: cab.numero || undefined, chave: cab.chave || undefined, data: cab.data, total, por: eu, itens: linhas.map((l) => ({ produtoId: l.produtoId!, nome: mapa.get(l.produtoId!)!.nome, qtd: r3(l.qtdNota * l.fator), custoUnit: r2(l.custoTotal / (l.qtdNota * l.fator)), lote: l.lote.trim() || undefined, validade: l.validade || undefined })) };
     // o administrador lança as contas a pagar; os demais só dão entrada na mercadoria
-    const entradas = registrarCompra(compra, mapa, pode.gerir ? dups.filter((d) => d.valor > 0) : [], new Date().toISOString());
+    const entradas = registrarCompra(compra, mapa, pode.financeiro ? dups.filter((d) => d.valor > 0) : [], new Date().toISOString());
     for (const o of entradas) {
       if (o.colecao !== 'produtos') { ops.push(o); continue; }
       const l = linhas.find((x) => x.produtoId === o.dados.id)!;
@@ -365,7 +365,7 @@ export function CompraNova() {
           </div>); })}</div>
         <div className="linha-total total-grande"><span>Total</span><b>{moeda(total)}</b></div>
       </section>
-      {pode.gerir && <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Contas a pagar desta compra</h2><button className="btn btn-sm btn-secundario" onClick={() => setDups([...dups, { vencimento: dups.length ? somaMeses(dups[dups.length - 1].vencimento, 1) : somaMeses(dia(), 1), valor: Math.max(0, r2(total - soma(dups.map((d) => d.valor)))) }])}><Plus size={14} /> Parcela</button></div>
+      {pode.financeiro && <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Contas a pagar desta compra</h2><button className="btn btn-sm btn-secundario" onClick={() => setDups([...dups, { vencimento: dups.length ? somaMeses(dups[dups.length - 1].vencimento, 1) : somaMeses(dia(), 1), valor: Math.max(0, r2(total - soma(dups.map((d) => d.valor)))) }])}><Plus size={14} /> Parcela</button></div>
         {!dups.length && <p className="muted">Sem parcelas: a compra não entra em Contas a pagar.</p>}
         {dups.map((d, i) => <div key={i} className="linha-inline mb"><input type="date" aria-label="Vencimento" value={d.vencimento} onChange={(e) => e.target.value && setDups(dups.map((x, k) => (k === i ? { ...x, vencimento: e.target.value } : x)))} /><Num casas={2} aria-label="Valor da parcela" valor={d.valor} onChange={(n) => setDups(dups.map((x, k) => (k === i ? { ...x, valor: n } : x)))} /><button className="btn-icone" aria-label="Remover parcela" onClick={() => setDups(dups.filter((_, k) => k !== i))}><X size={16} /></button></div>)}
         {dups.length > 0 && Math.abs(soma(dups.map((d) => d.valor)) - total) > 0.01 && <small className="txt-alerta">As parcelas somam {moeda(soma(dups.map((d) => d.valor)))}.</small>}

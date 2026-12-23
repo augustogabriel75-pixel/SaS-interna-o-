@@ -2,6 +2,8 @@ import type { Config } from '../types';
 import type { ConfigGestao } from './tipos';
 
 export const GESTAO_PADRAO: ConfigGestao = {
+  exigirCpf: true,
+  categoriasComissao: [],
   diasSumido: 180,
   diasAvisoRetorno: 15,
   diasAvisoValidade: 60,

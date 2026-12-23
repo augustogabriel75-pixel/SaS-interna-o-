@@ -90,6 +90,8 @@ function Usuarios() {
       }
       const { error } = await supabase.from('perfis').update({
         nome: form.nome.trim(), papel: form.papel, funcao: form.funcao, ativo: form.ativo,
+        // trocou o nível: volta a valer o padrão dele
+        ...(lista.some((p) => p.id === id && p.papel !== form.papel) && { permissoes: null }),
         crmv: form.crmv.trim() || null, especialidade: form.especialidade.trim() || null, telefone: form.telefone.trim() || null,
       }).eq('id', id);
       if (error) return toast(error.message, 'erro');
@@ -219,7 +221,7 @@ function Usuarios() {
 
 interface Atividade { id: number; criado_em: string; usuario_nome: string | null; acao: string; paciente_id: string | null; paciente_nome: string | null }
 
-function Atividades() {
+export function Atividades() {
   const { agora } = useStore();
   const [lista, setLista] = useState<Atividade[]>([]);
   const [busca, setBusca] = useState('');
@@ -253,7 +255,7 @@ function Atividades() {
   );
 }
 
-function Sistema() {
+export function Sistema() {
   const { db, sync, sincronizar, carregarHistorico } = useStore();
   const toast = useToast();
   const internados = db.pacientes.filter((p) => p.status === 'internado').length;

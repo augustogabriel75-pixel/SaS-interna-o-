@@ -78,7 +78,7 @@ export default function Importar() {
           </section>
           <section className="cartao"><h2 className="cartao-titulo">Resultado antes de gravar</h2>
             {faltam.length ? <p className="txt-perigo">Falta indicar a coluna: {faltam.map((c) => c.r).join(', ')}</p> : <p id="imp-resumo"><b>{resumo}</b></p>}
-            {!faltam.length && previa!.problemas.length > 0 && <details><summary className="txt-alerta">{previa!.problemas.length} linha(s) não entram</summary><ul>{previa!.problemas.slice(0, 20).map((p) => <li key={p.linha}>Linha {p.linha}: {p.motivo}</li>)}</ul><button className="btn btn-sm btn-secundario" onClick={() => baixarCsv('linhas-com-problema.csv', [['Motivo', ...tabela[0]], ...previa!.problemas.map((p) => [p.motivo, ...tabela[p.linha - 1]])])}><Download size={14} /> Baixar estas linhas para corrigir</button></details>}
+            {!faltam.length && previa!.problemas.length > 0 && <details><summary className="txt-alerta">{previa!.problemas.length} linha(s) para conferir</summary><ul>{previa!.problemas.slice(0, 20).map((p) => <li key={p.linha}>Linha {p.linha}: {p.motivo}</li>)}</ul><button className="btn btn-sm btn-secundario" onClick={() => baixarCsv('linhas-com-problema.csv', [['Motivo', ...tabela[0]], ...previa!.problemas.map((p) => [p.motivo, ...tabela[p.linha - 1]])])}><Download size={14} /> Baixar estas linhas para corrigir</button></details>}
           </section>
           <div className="rodape-form"><button className="btn btn-fantasma" onClick={() => setTabela(null)}>Trocar arquivo</button><button id="imp-confirmar" className="btn btn-primario" disabled={faltam.length > 0 || !previa!.ops.length} onClick={confirmar}><Upload size={16} /> Importar</button></div>
         </>

@@ -353,6 +353,26 @@ export interface Assinatura {
   criadoEm: string;
 }
 
+/** Meta de faturamento de um mês. id = AAAA-MM */
+export interface Meta {
+  id: string;
+  valor?: number;
+  /** calculada pelo sistema, sem ninguém ter mudado */
+  automatica?: boolean;
+  /** faturado no sistema antigo ou por fora, para o cálculo ter histórico */
+  foraDoSistema?: number;
+  criadoEm: string;
+}
+/** Comissão de um funcionário. id = id do perfil. Cada mudança abre uma faixa nova e o que já foi vendido não muda. */
+export interface FaixaComissao { desde: string; padrao?: number; categorias: Record<string, number> }
+export interface ComissaoFuncionario {
+  id: string;
+  /** o nome atual e os antigos, porque a venda guarda o nome */
+  nomes: string[];
+  faixas: FaixaComissao[];
+  criadoEm: string;
+}
+
 /** Viagem do Taxi Dog */
 export interface Transporte {
   id: string;
@@ -447,13 +467,15 @@ export interface Colecoes {
   planos: Plano;
   assinaturas: Assinatura;
   transportes: Transporte;
+  metas: Meta;
+  comissoes: ComissaoFuncionario;
   fornecedores: Fornecedor;
   compras: Compra;
   lancamentos: Lancamento;
   notas: Nota;
 }
 export type Colecao = keyof Colecoes;
-export const COLECOES: Colecao[] = ['clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos', 'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas'];
+export const COLECOES: Colecao[] = ['clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos', 'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'metas', 'comissoes', 'fornecedores', 'compras', 'lancamentos', 'notas'];
 
 export type Operacao = { [C in Colecao]: { colecao: C; dados: Colecoes[C]; excluir?: boolean } }[Colecao];
 
@@ -480,6 +502,10 @@ export interface ConfigFiscal {
 }
 
 export interface ConfigGestao {
+  /** cliente novo só é cadastrado com CPF e data de nascimento */
+  exigirCpf: boolean;
+  /** categorias em que algum funcionário tem comissão própria (sem as porcentagens); '*' = todas */
+  categoriasComissao: string[];
   diasSumido: number;
   diasAvisoRetorno: number;
   diasAvisoValidade: number;

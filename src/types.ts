@@ -187,6 +187,11 @@ export interface Profissional {
   telefone?: string;
   email?: string;
   ativo: boolean;
+  /** cargo escolhido na clínica, quando não está entre as funções da internação */
+  cargo?: string;
+  /** nível de acesso e permissões (na nuvem ficam no perfil de login) */
+  papel?: 'admin' | 'veterinario' | 'auxiliar' | 'recepcao';
+  permissoes?: Record<string, boolean> | null;
 }
 
 export interface Config {

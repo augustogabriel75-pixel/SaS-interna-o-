@@ -8,8 +8,9 @@ export default async (req: Request) => {
     const amb = ambientePadrao();
     const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer /i, '');
     const { data } = jwt ? await amb.banco.auth.getUser(jwt) : { data: { user: null } };
-    const { data: perfil } = data.user ? await amb.banco.from('perfis').select('ativo, papel').eq('id', data.user.id).maybeSingle() : { data: null };
-    if (!perfil?.ativo || perfil.papel === 'auxiliar') return Response.json({ erro: 'Sem permissão' }, { status: 403 });
+    const { data: perfil } = data.user ? await amb.banco.from('perfis').select('ativo, papel, permissoes').eq('id', data.user.id).maybeSingle() : { data: null };
+    const vende = perfil?.papel === 'admin' || (perfil?.permissoes?.vender ?? perfil?.papel !== 'auxiliar');
+    if (!perfil?.ativo || !vende) return Response.json({ erro: 'Sem permissão' }, { status: 403 });
     // GET: a tela de configurações confere se as chaves do emissor já foram cadastradas na hospedagem
     if (req.method === 'GET') return Response.json({ homologacao: !!process.env.FOCUS_TOKEN_HOMOLOGACAO, producao: !!process.env.FOCUS_TOKEN_PRODUCAO });
     return Response.json(await processarNotas(amb, 3));

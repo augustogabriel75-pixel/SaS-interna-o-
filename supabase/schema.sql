@@ -21,6 +21,8 @@ create table if not exists public.perfis (
 -- Nível de acesso "recepcao" (bancos criados antes dele têm a regra antiga)
 alter table public.perfis drop constraint if exists perfis_papel_check;
 alter table public.perfis add constraint perfis_papel_check check (papel in ('admin', 'veterinario', 'auxiliar', 'recepcao'));
+-- Permissões marcadas uma a uma no perfil: {"vender": true, "financeiro": false, ...}. Vazio = o padrão do nível de acesso.
+alter table public.perfis add column if not exists permissoes jsonb;
 
 create table if not exists public.config (
   id int primary key default 1 check (id = 1),
@@ -61,6 +63,18 @@ $$;
 create or replace function public.usuario_ativo() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.perfis where id = auth.uid() and ativo)
+$$;
+
+-- O que o usuário pode fazer. Segue a mesma tabela de permissoesPadrao() no aplicativo (src/auth.tsx).
+create or replace function public.pode(k text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select papel = 'admin' or coalesce((permissoes ->> k)::boolean, case
+      when k in ('atender', 'internar') then papel = 'veterinario'
+      when k = 'monitorar' then papel in ('veterinario', 'auxiliar')
+      when k in ('vender', 'estoque') then papel in ('veterinario', 'recepcao')
+      else false end)
+    from public.perfis where id = auth.uid() and ativo), false)
 $$;
 
 -- Usada na tela de login (antes de entrar) para saber se é o primeiro acesso
@@ -105,15 +119,15 @@ begin
   if p is null then
     raise exception 'Usuário sem acesso liberado' using errcode = '42501';
   end if;
-  if p = 'recepcao' then
-    raise exception 'Recepção não altera a ficha de internação' using errcode = '42501';
+  if not public.pode('internar') and not public.pode('monitorar') then
+    raise exception 'Seu perfil não altera a ficha de internação' using errcode = '42501';
   end if;
-  if tg_op = 'INSERT' and p = 'auxiliar' then
-    raise exception 'Auxiliar não pode internar pacientes' using errcode = '42501';
+  if tg_op = 'INSERT' and not public.pode('internar') then
+    raise exception 'Seu perfil não pode internar pacientes' using errcode = '42501';
   end if;
   if tg_op = 'UPDATE' then
-    if p = 'auxiliar' and (old.dados - livres) is distinct from (new.dados - livres) then
-      raise exception 'Auxiliar só pode checar medicações e registrar monitoramento e anotações' using errcode = '42501';
+    if not public.pode('internar') and (old.dados - livres) is distinct from (new.dados - livres) then
+      raise exception 'Seu perfil só pode checar medicações e registrar monitoramento e anotações' using errcode = '42501';
     end if;
     new.versao := old.versao + 1;
     new.criado_em := old.criado_em;
@@ -220,7 +234,7 @@ drop policy if exists pacientes_ler on public.pacientes;
 create policy pacientes_ler on public.pacientes for select to authenticated using (public.usuario_ativo());
 drop policy if exists pacientes_inserir on public.pacientes;
 create policy pacientes_inserir on public.pacientes for insert to authenticated
-  with check (public.meu_papel() in ('admin', 'veterinario'));
+  with check (public.pode('internar'));
 drop policy if exists pacientes_editar on public.pacientes;
 create policy pacientes_editar on public.pacientes for update to authenticated
   using (public.usuario_ativo()) with check (public.usuario_ativo());
@@ -245,7 +259,7 @@ end $$;
 -- ════════════════════════════════════════════════════════════════════
 create table if not exists public.registros (
   colecao text not null check (colecao in ('clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos',
-    'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas')),
+    'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'metas', 'comissoes', 'fornecedores', 'compras', 'lancamentos', 'notas')),
   id text not null,
   dados jsonb not null,
   versao int not null default 1,
@@ -258,17 +272,17 @@ create table if not exists public.registros (
 -- bancos criados antes dos planos de saúde e do Taxi Dog aceitam as coleções novas
 alter table public.registros drop constraint if exists registros_colecao_check;
 alter table public.registros add constraint registros_colecao_check check (colecao in ('clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos',
-  'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas'));
+  'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'metas', 'comissoes', 'fornecedores', 'compras', 'lancamentos', 'notas'));
 create index if not exists registros_sync_idx on public.registros (atualizado_em);
 create index if not exists registros_notas_idx on public.registros ((dados ->> 'status')) where colecao = 'notas';
 create sequence if not exists public.venda_numero_seq;
 
 alter table public.registros enable row level security;
--- Leitura: usuários ativos; contas a pagar/receber avulsas só para o administrador.
+-- Leitura: usuários ativos; contas a pagar, metas e comissões só para quem tem o financeiro.
 -- Não há política de gravação: só as funções abaixo gravam.
 drop policy if exists registros_ler on public.registros;
 create policy registros_ler on public.registros for select to authenticated
-  using ((select public.meu_papel()) is not null and (colecao <> 'lancamentos' or (select public.meu_papel()) = 'admin'));
+  using ((select public.meu_papel()) is not null and (colecao not in ('lancamentos', 'metas', 'comissoes') or (select public.pode('financeiro'))));
 
 create or replace function public.valor_venda(v jsonb, so_tipo text default null) returns numeric
 language sql immutable set search_path = public as $$
@@ -364,23 +378,35 @@ begin
     raise exception 'As notas fiscais são controladas pelo servidor' using errcode = '42501';
   end if;
   if p <> 'admin' then
-    if col = 'lancamentos' then raise exception 'Só o administrador lança contas' using errcode = '42501'; end if;
+    if col in ('lancamentos', 'metas') and not public.pode('financeiro') then raise exception 'Seu perfil não tem acesso ao financeiro' using errcode = '42501'; end if;
+    if col = 'comissoes' then raise exception 'Só o administrador define comissões' using errcode = '42501'; end if;
     if col = 'planos' then raise exception 'Só o administrador altera os planos de saúde' using errcode = '42501'; end if;
-    if col = 'atendimentos' and p <> 'veterinario' then
-      raise exception 'Só o médico-veterinário registra atendimento' using errcode = '42501';
+    if col = 'atendimentos' and not public.pode('atender') and not (apagar and public.pode('excluir')) then
+      raise exception 'Seu perfil não registra atendimento veterinário' using errcode = '42501';
     end if;
-    if col = 'documentos' and p <> 'veterinario' and (novo ->> 'tipo' in ('receita', 'atestado') or antigo ->> 'tipo' in ('receita', 'atestado')) then
-      raise exception 'Só o médico-veterinário emite receita e atestado' using errcode = '42501';
+    if col = 'documentos' and not public.pode('atender') and not (apagar and public.pode('excluir')) and (novo ->> 'tipo' in ('receita', 'atestado') or antigo ->> 'tipo' in ('receita', 'atestado')) then
+      raise exception 'Seu perfil não emite receita e atestado' using errcode = '42501';
     end if;
-    if p = 'auxiliar' and col in ('vendas', 'caixas', 'produtos', 'compras', 'fornecedores', 'pacotes', 'assinaturas') then
-      raise exception 'Seu nível de acesso não permite alterar vendas e estoque' using errcode = '42501';
+    if col in ('vendas', 'caixas', 'pacotes', 'assinaturas') and not public.pode('vender') then
+      raise exception 'Seu perfil não permite alterar tickets e caixa' using errcode = '42501';
     end if;
-    if p = 'auxiliar' and col = 'movimentos' and novo ->> 'tipo' <> 'uso_interno' then
-      raise exception 'Auxiliar só registra uso interno no estoque' using errcode = '42501';
+    -- o serviço Taxi Dog é criado sozinho na primeira cobrança, por quem vende
+    if col in ('produtos', 'compras', 'fornecedores') and not public.pode('estoque')
+      and not (col = 'produtos' and antigo is null and novo ->> 'id' = 'taxi-dog' and public.pode('vender')) then
+      raise exception 'Seu perfil não permite alterar produtos e estoque' using errcode = '42501';
     end if;
-    if apagar and col in ('clientes', 'pets', 'atendimentos', 'documentos', 'produtos', 'fornecedores', 'compras', 'caixas', 'assinaturas') then
-      raise exception 'Só o administrador exclui cadastros' using errcode = '42501';
+    if col = 'movimentos' and novo ->> 'tipo' <> 'uso_interno' and not public.pode('estoque')
+      and not (novo ->> 'tipo' in ('venda', 'estorno') and public.pode('vender')) then
+      raise exception 'Seu perfil só registra uso interno no estoque' using errcode = '42501';
     end if;
+    if apagar and col in ('clientes', 'pets', 'atendimentos', 'documentos', 'produtos', 'fornecedores', 'compras', 'caixas', 'assinaturas') and not public.pode('excluir') then
+      raise exception 'Seu perfil não exclui cadastros' using errcode = '42501';
+    end if;
+  end if;
+  -- vale para todos: cliente é maior de idade
+  if col = 'clientes' and not apagar and novo ->> 'nascimento' is distinct from antigo ->> 'nascimento'
+    and novo ->> 'nascimento' > to_char((now() at time zone 'America/Araguaina')::date - interval '18 years', 'YYYY-MM-DD') then
+    raise exception 'Cadastro bloqueado: o cliente é menor de idade' using errcode = '42501';
   end if;
   if col = 'movimentos' and antigo is not null then
     raise exception 'Movimentação de estoque não pode ser alterada: lance um ajuste' using errcode = '42501';
@@ -389,7 +415,7 @@ begin
     if apagar then raise exception 'Venda finalizada não pode ser excluída: use Cancelar venda' using errcode = '42501'; end if;
     if antigo ->> 'status' = 'cancelada' then raise exception 'Esta venda já foi cancelada' using errcode = '42501'; end if;
     if novo ->> 'status' = 'cancelada' then
-      if p <> 'admin' then raise exception 'Só o administrador cancela vendas' using errcode = '42501'; end if;
+      if not public.pode('cancelar') then raise exception 'Seu perfil não cancela tickets' using errcode = '42501'; end if;
     elsif novo ->> 'status' <> 'finalizada' or antigo -> 'itens' is distinct from novo -> 'itens'
       or coalesce((antigo ->> 'desconto')::numeric, 0) <> coalesce((novo ->> 'desconto')::numeric, 0) then
       raise exception 'Venda finalizada não pode ter os itens alterados' using errcode = '42501';
@@ -452,7 +478,7 @@ declare
   v jsonb;
   st text;
 begin
-  if coalesce(public.meu_papel(), 'auxiliar') = 'auxiliar' then raise exception 'Seu nível de acesso não permite emitir notas' using errcode = '42501'; end if;
+  if not public.pode('vender') then raise exception 'Seu perfil não permite emitir notas' using errcode = '42501'; end if;
   if p_tipo not in ('nfce', 'nfse') then raise exception 'Tipo de nota inválido'; end if;
   if not coalesce((select (dados #>> '{gestao,fiscal,ativo}')::boolean from public.config where id = 1), false) then
     raise exception 'A emissão de notas está desligada em Configurações → Nota fiscal';
@@ -471,7 +497,7 @@ grant execute on function public.pedir_nota(text, text) to authenticated;
 create or replace function public.pedir_cancelamento_nota(p_nota text, p_justificativa text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if public.meu_papel() is distinct from 'admin' then raise exception 'Só o administrador cancela notas' using errcode = '42501'; end if;
+  if not public.pode('cancelar') then raise exception 'Seu perfil não cancela notas' using errcode = '42501'; end if;
   if length(trim(p_justificativa)) not between 15 and 255 then raise exception 'A justificativa precisa ter entre 15 e 255 caracteres'; end if;
   update public.registros set dados = (dados - 'erroCancelamento') || jsonb_build_object('cancelarPedido', true, 'justificativa', trim(p_justificativa))
   where colecao = 'notas' and id = p_nota and dados ->> 'status' <> 'cancelada';
@@ -513,4 +539,4 @@ create policy anexos_ler on storage.objects for select to authenticated using (b
 drop policy if exists anexos_enviar on storage.objects;
 create policy anexos_enviar on storage.objects for insert to authenticated with check (bucket_id = 'anexos' and public.usuario_ativo());
 drop policy if exists anexos_excluir on storage.objects;
-create policy anexos_excluir on storage.objects for delete to authenticated using (bucket_id = 'anexos' and public.meu_papel() = 'admin');
+create policy anexos_excluir on storage.objects for delete to authenticated using (bucket_id = 'anexos' and public.pode('excluir'));

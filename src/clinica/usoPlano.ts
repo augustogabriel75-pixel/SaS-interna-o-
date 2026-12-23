@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { useDados, useLista, useMapa } from './dados';
 import { aplicarPlano, gerarMensalidades, situacaoPlano, type ContextoPlano } from './planos';
 import { dia } from './regras';
-import type { Assinatura, Venda } from './tipos';
+import type { Assinatura, Operacao, Venda } from './tipos';
 
 /** Plano de saúde dos animais, com o que é preciso para dar o desconto no ticket */
 export function usePlanos() {
@@ -26,16 +26,13 @@ export function useMensalidades() {
   return (lista?: Assinatura[]) => gerarMensalidades(lista ?? banco.lista('assinaturas'), { planos: banco.mapa('planos'), clientes: banco.mapa('clientes'), pets: banco.mapa('pets'), vendas: banco.mapa('vendas') }, new Date().toISOString());
 }
 
-/** Uma vez por dia em cada aparelho de quem cuida do caixa. Na nuvem, só depois de confirmar que os dados estão em dia. */
-export function useGerarMensalidades() {
+/** Roda uma vez a cada mudança da chave (o dia, o mês). Na nuvem, só depois de confirmar que os dados estão em dia. */
+export function useAoSincronizar(ativo: boolean, chave: string, criar: () => Operacao[]) {
   const { banco, gravar, carregado } = useDados();
-  const pode = usePode();
-  const hoje = dia(useStore().agora);
-  const criar = useMensalidades();
   const criarRef = useRef(criar);
   criarRef.current = criar;
   useEffect(() => {
-    if (!carregado || !pode.vender) return;
+    if (!carregado || !ativo) return;
     let vivo = true;
     const rodar = async () => {
       if (NUVEM && !(await banco.sincronizar())) return;
@@ -47,5 +44,11 @@ export function useGerarMensalidades() {
     window.addEventListener('online', rodar);
     void rodar();
     return () => { vivo = false; window.removeEventListener('online', rodar); };
-  }, [carregado, pode.vender, hoje, banco, gravar]);
+  }, [carregado, ativo, chave, banco, gravar]);
+}
+
+/** As mensalidades do dia, no aparelho de quem cuida do caixa */
+export function useGerarMensalidades() {
+  const pode = usePode();
+  useAoSincronizar(pode.vender, dia(useStore().agora), useMensalidades());
 }

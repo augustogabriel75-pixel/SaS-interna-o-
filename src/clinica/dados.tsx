@@ -114,7 +114,7 @@ interface Ctx {
 const DadosCtx = createContext<Ctx | null>(null);
 
 export function DadosProvider({ children }: { children: ReactNode }) {
-  const { perfil } = useAuth();
+  const { perfil, pode } = useAuth();
   const { db } = useStore();
   const toast = useToast();
   const [carregado, setCarregado] = useState(false);
@@ -173,6 +173,15 @@ export function DadosProvider({ children }: { children: ReactNode }) {
       clearInterval(t);
     };
   }, [banco]);
+
+  // o financeiro só fica no aparelho de quem pode ver; quando a permissão muda, busca de novo
+  useEffect(() => {
+    if (!NUVEM || !carregado || !perfil) return;
+    const chave = `vetclin:acesso:${perfil.id}`;
+    const agora = pode.financeiro ? 'financeiro' : 'basico';
+    try { if (localStorage.getItem(chave) === agora) return; } catch { return; }
+    void banco.mudarAcesso(pode.financeiro ? [] : ['lancamentos', 'metas', 'comissoes']).then((ok) => { if (ok) try { localStorage.setItem(chave, agora); } catch { /* sem armazenamento */ } });
+  }, [banco, carregado, perfil?.id, pode.financeiro]);
 
   const processarNotas = useCallback(async () => {
     if (!NUVEM) return null;

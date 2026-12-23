@@ -72,7 +72,7 @@ export default function Conta({ p }: { p: Paciente }) {
       </section>
       <section className="cartao"><h2 className="cartao-titulo"><Pill size={17} /> Medicações aplicadas</h2>
         {!meds.length && <p className="muted sem-margem">Nenhuma dose marcada como aplicada.</p>}
-        {meds.map(({ rx, doses }) => <LinhaMed key={rx.id} p={p} rx={rx} doses={doses} cobrado={cobrado(`rx:${rx.id}`)} produtos={produtos} onLancar={(prod, qtd, aprender) => lancar(prod, qtd, `rx:${rx.id}`, aprender ? [{ colecao: 'produtos', dados: { ...prod, medicamentos: [...(prod.medicamentos ?? []), normalizar(rx.nome)] } }] : [])} />)}
+        {meds.map(({ rx, doses }) => <LinhaMed key={rx.id} p={p} rx={rx} doses={doses} cobrado={cobrado(`rx:${rx.id}`)} produtos={produtos} onLancar={(prod, qtd, aprender) => lancar(prod, qtd, `rx:${rx.id}`, aprender && pode.estoque ? [{ colecao: 'produtos', dados: { ...prod, medicamentos: [...(prod.medicamentos ?? []), normalizar(rx.nome)] } }] : [])} />)}
         <small className="muted">Produto em ML ou comprimido: cobra a quantidade aplicada. Outras unidades: cobra por aplicação.</small>
       </section>
       <section className="cartao"><h2 className="cartao-titulo">Outros itens</h2><BuscaProduto onEscolher={(x) => lancar(x, 1)} placeholder="Exame, procedimento, material…" /></section>

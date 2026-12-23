@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownCircle, ArrowUpCircle, Download, Pencil, Plus, Printer, Trash2, TrendingUp } from 'lucide-react';
 import { useStore } from '../../store';
+import { usePode } from '../../auth';
 import { Abas, Badge, Campo, Chips, Modal, Stat, Vazio, useConfirmar, useToast } from '../../components/ui';
 import { ir } from '../../router';
 import { imprimirDocumento, textoParaHtml } from '../../utils/imprimir';
@@ -9,10 +10,11 @@ import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { baixarCsv, Barras, BotaoZap, Cabecalho, FORMAS, mesAtual, Num, opcoes, Periodo, useLimite, type Intervalo } from '../comum';
 import { agrupar, clientesQueMaisGastaram, comissoes, contasReceber, demonstrativo, dia, fluxoCaixa, grupoItem, GRUPOS_ITEM, ticketMedio, type GrupoItem, fmtDia, moeda, novoId, pagamentosDe, r2, rankingItens, soma, somaMeses, taxaDe } from '../regras';
 import type { FormaPagamento, Lancamento } from '../tipos';
+import Metas from './Metas';
 import { ReceberModal } from './Vendas';
 
-type Aba = 'resumo' | 'ticket-medio' | 'receber' | 'pagar' | 'pagamentos' | 'fluxo' | 'comissoes' | 'grupos' | 'itens' | 'clientes';
-const ABAS: { id: Aba; rotulo: string }[] = [{ id: 'resumo', rotulo: 'Financeiro geral' }, { id: 'ticket-medio', rotulo: 'Ticket médio' }, { id: 'receber', rotulo: 'A receber' }, { id: 'pagar', rotulo: 'A pagar' }, { id: 'pagamentos', rotulo: 'Recebidos e pagos' }, { id: 'fluxo', rotulo: 'Fluxo de caixa' }, { id: 'comissoes', rotulo: 'Comissões' }, { id: 'grupos', rotulo: 'Grupos de contas' }, { id: 'itens', rotulo: 'Produtos e serviços' }, { id: 'clientes', rotulo: 'Quem mais gastou' }];
+type Aba = 'resumo' | 'metas' | 'ticket-medio' | 'receber' | 'pagar' | 'pagamentos' | 'fluxo' | 'comissoes' | 'grupos' | 'itens' | 'clientes';
+const ABAS: { id: Aba; rotulo: string }[] = [{ id: 'resumo', rotulo: 'Financeiro geral' }, { id: 'metas', rotulo: 'Metas' }, { id: 'ticket-medio', rotulo: 'Ticket médio' }, { id: 'receber', rotulo: 'A receber' }, { id: 'pagar', rotulo: 'A pagar' }, { id: 'pagamentos', rotulo: 'Recebidos e pagos' }, { id: 'fluxo', rotulo: 'Fluxo de caixa' }, { id: 'comissoes', rotulo: 'Comissões' }, { id: 'grupos', rotulo: 'Grupos de contas' }, { id: 'itens', rotulo: 'Produtos e serviços' }, { id: 'clientes', rotulo: 'Quem mais gastou' }];
 
 export default function Financeiro({ aba, ver }: { aba?: string; ver?: string }) {
   const ativa = ABAS.find((a) => a.id === aba)?.id ?? 'resumo';
@@ -21,8 +23,9 @@ export default function Financeiro({ aba, ver }: { aba?: string; ver?: string })
     <div className="pagina">
       <Cabecalho titulo="Financeiro" />
       <Abas<Aba> abas={ABAS} ativa={ativa} onChange={(a) => ir(`/financeiro/${a}`)} />
-      {ativa !== 'receber' && ativa !== 'pagar' && <div className="cartao"><Periodo valor={periodo} onChange={setPeriodo} /></div>}
+      {!['receber', 'pagar', 'metas'].includes(ativa) && <div className="cartao"><Periodo valor={periodo} onChange={setPeriodo} /></div>}
       {ativa === 'resumo' && <Resumo p={periodo} />}
+      {ativa === 'metas' && <Metas />}
       {ativa === 'receber' && <Receber />}
       {ativa === 'pagar' && <Pagar />}
       {ativa === 'fluxo' && <Fluxo p={periodo} />}
@@ -161,16 +164,27 @@ function Comissoes({ p }: { p: Intervalo }) {
   const { gravar } = useDados();
   const toast = useToast();
   const vendas = useLista('vendas');
-  const l = useMemo(() => comissoes(vendas, p.de, p.ate), [vendas, p]);
-  if (!l.length) return <Vazio titulo="Nenhuma comissão no período" texto="Defina a % de comissão no cadastro do serviço ou produto e informe o profissional na venda. A comissão conta quando a venda é quitada." />;
+  const regras = useLista('comissoes');
+  const produtos = useMapa('produtos');
+  const pode = usePode();
+  const g = useGestao();
+  const l = useMemo(() => comissoes(vendas, p.de, p.ate, regras, produtos), [vendas, p, regras, produtos]);
+  const temComissao = (i: { produtoId: string; comissaoPct?: number }) => !!i.comissaoPct || g.categoriasComissao.includes('*') || g.categoriasComissao.includes(produtos.get(i.produtoId)?.categoria ?? '');
+  const semNome = vendas.filter((v) => v.status === 'finalizada' && !v.assinaturaId && v.quitadaEm && dia(v.quitadaEm) >= p.de && dia(v.quitadaEm) <= p.ate).flatMap((v) => v.itens.filter((i) => !i.profissional && temComissao(i)).map((i) => ({ v, i })));
+  const definir = pode.configurar && <> <a href="#/usuarios">Definir as porcentagens de cada funcionário</a>.</>;
+  const aviso = <>
+    <small className="muted">A comissão conta quando o cliente termina de pagar.{definir}</small>
+    {semNome.length > 0 && <details className="alerta-box"><summary>{semNome.length} item(ns) vendidos sem dizer quem fez: não geram comissão</summary><ul className="lista-cobertura">{semNome.slice(0, 30).map(({ v, i }) => <li key={i.id}><a href={`#/venda/${v.id}`}>Ticket nº {v.numero}</a>: {i.nome}</li>)}</ul></details>}
+  </>;
+  if (!l.length) return <div className="aba-conteudo">{aviso}<Vazio titulo="Nenhuma comissão no período" texto="Defina a % no cadastro do funcionário ou do serviço e escolha “Feito por” no ticket." /></div>;
   return (
-    <div className="aba-conteudo">{l.map((c) => (
+    <div className="aba-conteudo">{aviso}{l.map((c) => (
       <details key={c.profissional} className="cartao"><summary className="linha-inline"><b className="flex1">{c.profissional}</b><span className="muted">sobre {moeda(c.base)}</span><b>{moeda(c.comissao)}</b></summary>
         <div className="acoes mt">
-          <button className="btn btn-sm btn-secundario" onClick={() => imprimirDocumento(`Comissão — ${c.profissional}`, `<h2>Comissões de ${textoParaHtml(c.profissional)}</h2><p>Período: ${fmtDia(p.de)} a ${fmtDia(p.ate)}</p><table><tr><th>Venda</th><th>Data</th><th>Item</th><th>Base</th><th>%</th><th>Comissão</th></tr>${c.itens.map((i) => `<tr><td>${i.venda.numero}</td><td>${fmtDia(i.venda.quitadaEm)}</td><td>${textoParaHtml(i.item.nome)}</td><td>${moeda(i.base)}</td><td>${i.item.comissaoPct}%</td><td>${moeda(i.comissao)}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th>${moeda(c.comissao)}</th></tr></table>`, db.config)}><Printer size={14} /> Imprimir</button>
+          <button className="btn btn-sm btn-secundario" onClick={() => imprimirDocumento(`Comissão — ${c.profissional}`, `<h2>Comissões de ${textoParaHtml(c.profissional)}</h2><p>Período: ${fmtDia(p.de)} a ${fmtDia(p.ate)}</p><table><tr><th>Venda</th><th>Data</th><th>Item</th><th>Base</th><th>%</th><th>Comissão</th></tr>${c.itens.map((i) => `<tr><td>${i.venda.numero}</td><td>${fmtDia(i.venda.quitadaEm)}</td><td>${textoParaHtml(i.item.nome)}</td><td>${moeda(i.base)}</td><td>${i.pct}%</td><td>${moeda(i.comissao)}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th>${moeda(c.comissao)}</th></tr></table>`, db.config)}><Printer size={14} /> Imprimir</button>
           <button className="btn btn-sm btn-secundario" onClick={() => { gravar({ colecao: 'lancamentos', dados: { id: `com-${p.de}-${p.ate}-${c.profissional}`, tipo: 'despesa', descricao: `Comissão ${c.profissional} (${fmtDia(p.de)} a ${fmtDia(p.ate)})`, categoria: 'Comissões', valor: c.comissao, vencimento: dia() } }); toast('Lançado em Contas a pagar'); }}>Lançar em contas a pagar</button>
         </div>
-        <table className="tabela tabela-compacta mt"><tbody>{c.itens.map((i) => <tr key={i.item.id}><td><a href={`#/venda/${i.venda.id}`}>nº {i.venda.numero}</a></td><td>{fmtDia(i.venda.quitadaEm)}</td><td>{i.item.nome}</td><td className="num">{moeda(i.base)}</td><td className="num">{i.item.comissaoPct}%</td><td className="num">{moeda(i.comissao)}</td></tr>)}</tbody></table>
+        <table className="tabela tabela-compacta mt"><tbody>{c.itens.map((i) => <tr key={i.item.id}><td><a href={`#/venda/${i.venda.id}`}>nº {i.venda.numero}</a></td><td>{fmtDia(i.venda.quitadaEm)}</td><td>{i.item.nome}</td><td className="num">{moeda(i.base)}</td><td className="num">{i.pct}%</td><td className="num">{moeda(i.comissao)}</td></tr>)}</tbody></table>
       </details>))}</div>
   );
 }

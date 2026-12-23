@@ -1,6 +1,6 @@
 /** Importação das planilhas exportadas do sistema antigo (CSV ou colado do Excel) */
 import { normalizar, RACAS_CAES, RACAS_GATOS } from '../data/diagnosticos';
-import { numero, novoId, somaDias } from './regras';
+import { numero, novoId, somaDias, menorDeIdade, fmtDia } from './regras';
 import type { Cliente, EspeciePet, Operacao, Pet, Preventivo, Produto, TipoRetorno } from './tipos';
 
 export type TipoImportacao = 'clientes' | 'pets' | 'produtos' | 'vacinas';
@@ -240,6 +240,11 @@ export function montarImportacao(tipo: TipoImportacao, linhas: string[][], mapa:
         telefone: v('telefone'), telefone2: v('telefone2'), telefoneFixo: v('telefoneFixo'), rg: v('rg'), email: v('email').toLowerCase(), cpfCnpj: v('cpf'), nascimento: lerData(v('nascimento')), cep: v('cep'), logradouro: arrumarNome(v('logradouro')), numero: v('numero'),
         complemento: v('complemento'), bairro: arrumarNome(v('bairro')), cidade: arrumarNome(v('cidade')), uf: v('uf').toUpperCase().slice(0, 2), ultimaVisitaAntiga: lerData(v('ultimaVisita')), obs: v('obs'), codigoAntigo: v('codigo'),
       };
+      if (menorDeIdade(campos.nascimento)) {
+        // costuma ser a data do animal na coluna do dono: entra sem ela, para ser conferida
+        out.problemas.push({ linha: n + 2, motivo: `${nome}: a data de nascimento (${fmtDia(campos.nascimento)}) é de menor de idade. O cliente entra sem a data: confira o cadastro` });
+        campos.nascimento = undefined;
+      }
       const cheios = Object.fromEntries(Object.entries(campos).filter(([, x]) => x)) as Partial<Cliente>;
       let c: Cliente;
       if (achado) {

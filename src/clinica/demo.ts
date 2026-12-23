@@ -1,6 +1,7 @@
 /** Dados fictícios da demonstração, coerentes com os pacientes internados de exemplo */
 import { finalizarVenda, dia, registrarCompra, somaDias, parcelar, totalVenda } from './regras';
 import { adivinharRetorno } from './importar';
+import { mesDe, ritmoDoMes, somaMes } from './metas';
 import { gerarMensalidades, salvarPlano } from './planos';
 import { itemDe } from './telas/Vendas';
 import { EXEMPLO } from '../store';
@@ -109,5 +110,19 @@ export function carregarDemo(banco: Banco) {
   banco.gravar([
     { colecao: 'transportes', dados: { id: 'demo-t-1', clienteId: 'demo-c-mariana', petId: 'demo-p-thor', data: hoje, tipo: 'ida_volta', horaBusca: '14:20', horaEntrega: '16:00', endereco: 'Rua das Mangueiras, 120 - Centro - Porto Nacional', valor: 25, status: 'agendado', agendamentoId: 'demo-a-4', criadoEm: iso(ha(2)) } },
     { colecao: 'transportes', dados: { id: 'demo-t-2', clienteId: 'demo-c-paulo', petId: 'demo-p-fred', data: hoje, tipo: 'buscar', horaBusca: '09:20', endereco: 'Av. Beira Rio, 45 - Jardim Brasília - Porto Nacional', valor: 25, status: 'concluido', agendamentoId: 'demo-a-2', criadoEm: iso(ha(2)) } },
+  ]);
+
+  // comissão por pessoa, e o faturamento dos meses anteriores como se viesse do sistema antigo
+  banco.gravar([
+    { colecao: 'comissoes', dados: { id: 'demo-vet', nomes: [VET], faixas: [{ desde: ha(400), categorias: { Consultas: 30, Exames: 10, Vacinas: 5 } }], criadoEm: iso(ha(400)) } },
+    { colecao: 'comissoes', dados: { id: 'demo-atendente', nomes: ['Atendente (exemplo)'], faixas: [{ desde: ha(400), categorias: { Rações: 2, Antiparasitários: 3 } }], criadoEm: iso(ha(400)) } },
+  ]);
+  const mes = mesDe(hoje);
+  const passado = [21400, 20800, 22300, 21900, 23100, 22600, 23800, 24500, 23900, 25200, 24800, 26100];
+  const metas = [0, 0, 0, 22200, 22600, 23300, 23500, 24000, 24900, 25100, 25900, 25800];
+  const r = ritmoDoMes(mes, new Map(), hoje);
+  banco.gravar([
+    ...passado.map((valor, i) => ({ colecao: 'metas' as const, dados: { id: somaMes(mes, i - 12), foraDoSistema: valor, valor: metas[i] || undefined, automatica: true, criadoEm: iso(ha(1)) } })),
+    { colecao: 'metas', dados: { id: mes, foraDoSistema: Math.round((25400 * r.diasPassados) / r.diasTotal), criadoEm: iso(ha(1)) } },
   ]);
 }

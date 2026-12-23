@@ -62,14 +62,14 @@ describe.skipIf(!url || !anon || !servico)('banco na nuvem', () => {
     const s = (await gravar(u.recepcao, op('vendas', v))).data.registros[0];
     expect((await gravar(u.admin, op('vendas', { ...s.dados, itens: [] }, s.versao))).error?.message).toMatch(/itens alterados/);
     const cancelada = { ...s.dados, status: 'cancelada' };
-    expect((await gravar(u.recepcao, op('vendas', cancelada, s.versao))).error?.message).toMatch(/administrador cancela/);
+    expect((await gravar(u.recepcao, op('vendas', cancelada, s.versao))).error?.message).toMatch(/não cancela/);
     expect((await gravar(u.admin, op('vendas', cancelada, s.versao))).data.ok).toBe(true);
     expect(await nota(v)).toMatchObject({ cancelarPedido: true });
   });
   it('lote é tudo ou nada', async () => {
     const c = { id: id(), nome: 'Zé' };
     const r = await gravar(u.recepcao, op('clientes', c), op('lancamentos', { id: id() }));
-    expect(r.error?.message).toMatch(/administrador lança/);
+    expect(r.error?.message).toMatch(/financeiro/);
     expect((await raiz.from('registros').select('id').eq('id', c.id)).data).toEqual([]);
   });
   it('avisa o conflito e aceita repetição do mesmo lote', async () => {
@@ -123,6 +123,49 @@ describe.skipIf(!url || !anon || !servico)('banco na nuvem', () => {
     const ids = [...a.data, ...b.data].map((x: Doc) => x.id);
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('permissões marcadas no perfil valem no servidor', async () => {
+    const quem = async (c: SupabaseClient) => (await c.auth.getUser()).data.user!.id;
+    const marcar = async (c: SupabaseClient, permissoes: Record<string, boolean> | null) => { const r = await raiz.from('perfis').update({ permissoes }).eq('id', await quem(c)); expect(r.error).toBeNull(); };
+    const { recepcao, auxiliar } = u;
+    const conta = { id: id(), tipo: 'despesa', valor: 10 };
+    const meta = { id: `2001-${String(Date.now()).slice(-2)}`, valor: 100 };
+    const comissao = { id: id(), nomes: ['X'], faixas: [] };
+    expect((await gravar(u.admin, op('comissoes', comissao))).error).toBeNull();
+    const ve = async (c: SupabaseClient, d: Doc) => (await c.from('registros').select('id').eq('id', d.id)).data!.length;
+    expect(await ve(recepcao, comissao)).toBe(0);
+    expect((await gravar(recepcao, op('metas', meta))).error?.message).toMatch(/financeiro/);
+    await marcar(recepcao, { financeiro: true, estoque: false, cancelar: true });
+    expect((await gravar(recepcao, op('lancamentos', conta), op('metas', meta))).error).toBeNull();
+    expect(await ve(recepcao, comissao)).toBe(1);
+    // ver a comissão não dá direito de mudar
+    expect((await gravar(recepcao, op('comissoes', { ...comissao, nomes: ['Y'] }, 1))).error?.message).toMatch(/administrador define/);
+    expect((await gravar(recepcao, op('produtos', { id: id(), nome: 'P' }))).error?.message).toMatch(/estoque/);
+    const v = venda();
+    const s = (await gravar(recepcao, op('vendas', v))).data.registros[0];
+    expect((await gravar(recepcao, op('vendas', { ...s.dados, status: 'cancelada' }, s.versao))).data.ok).toBe(true);
+    await marcar(recepcao, { vender: false });
+    expect((await gravar(recepcao, op('vendas', venda()))).error?.message).toMatch(/tickets/);
+    expect((await recepcao.rpc('pedir_nota', { p_venda: v.id, p_tipo: 'nfce' })).error?.message).toMatch(/notas/);
+    await marcar(auxiliar, { atender: true, internar: true });
+    expect((await gravar(auxiliar, op('atendimentos', { id: id() }))).error).toBeNull();
+    const pac = { id: id(), nome: 'Rex', status: 'internado' };
+    expect((await auxiliar.from('pacientes').insert({ id: pac.id, dados: pac })).error).toBeNull();
+    await raiz.from('pacientes').delete().eq('id', pac.id);
+    // ninguém muda as próprias permissões
+    await recepcao.from('perfis').update({ permissoes: { financeiro: true }, papel: 'admin' }).eq('id', await quem(recepcao));
+    expect((await raiz.from('perfis').select('papel, permissoes').eq('id', await quem(recepcao)).single()).data).toEqual({ papel: 'recepcao', permissoes: { vender: false } });
+    await marcar(recepcao, null);
+    await marcar(auxiliar, null);
+  });
+  it('cliente menor de idade não entra, nem pelo administrador', async () => {
+    const ano = new Date().getFullYear();
+    const c = { id: id(), nome: 'Zé', nascimento: `${ano - 17}-01-01` };
+    expect((await gravar(u.admin, op('clientes', c))).error?.message).toMatch(/menor de idade/);
+    const adulto = { ...c, nascimento: `${ano - 19}-01-01` };
+    const s = (await gravar(u.recepcao, op('clientes', adulto))).data.registros[0];
+    expect((await gravar(u.recepcao, op('clientes', c, s.versao))).error?.message).toMatch(/menor de idade/);
+    expect((await gravar(u.recepcao, op('clientes', { id: id(), nome: 'Sem data', nascimento: '' }))).error).toBeNull();
   });
   it('recepção não altera internação', async () => {
     const p = { id: id(), nome: 'Rex', status: 'internado' };

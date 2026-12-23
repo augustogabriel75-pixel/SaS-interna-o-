@@ -11,6 +11,7 @@ import { agrupar, clientesQueMaisGastaram, clientesSumidos, contasReceber, dia, 
 import { useFontes, useRetornos } from './Relacionamento';
 import { TabelaTickets } from './Vendas';
 import { FILTRO_VAZIO } from './Clientes';
+import { MetaDoMes } from './Metas';
 import { horaTransporte } from '../planos';
 import { STATUS_TAXI, TIPOS_TAXI } from './TaxiDog';
 
@@ -45,10 +46,10 @@ export function useAvisos(): { texto: string; rota: string; Icone: LucideIcon; t
   return [
     pode.vender && comErro > 0 && { texto: `${comErro} nota(s) fiscal(is) com erro`, rota: 'notas', Icone: FileWarning, tom: 'perigo' as const },
     pode.vender && !caixa && vendas.length > 0 && { texto: 'O caixa está fechado', rota: 'caixa', Icone: Wallet, tom: 'alerta' as const },
-    pode.gerir && pagar.length > 0 && { texto: `${pagar.length} conta(s) a pagar até hoje: ${moeda(soma(pagar.map((l) => l.valor)))}`, rota: 'financeiro/pagar', Icone: Wallet, tom: 'perigo' as const },
+    pode.financeiro && pagar.length > 0 && { texto: `${pagar.length} conta(s) a pagar até hoje: ${moeda(soma(pagar.map((l) => l.valor)))}`, rota: 'financeiro/pagar', Icone: Wallet, tom: 'perigo' as const },
     pode.vender && vencidas.length > 0 && { texto: `${moeda(soma(vencidas.map((x) => x.pagamento.valor)))} vencidos a receber`, rota: 'receber?vencidas=1', Icone: Wallet, tom: 'alerta' as const },
     vencendo > 0 && { texto: `${vencendo} lote(s) vencido(s) ou vencendo`, rota: 'estoque/validade', Icone: CalendarClock, tom: 'alerta' as const },
-    baixos > 0 && { texto: `${baixos} produto(s) com estoque baixo`, rota: pode.vender ? 'estoque/comprar' : 'estoque', Icone: PackageX, tom: 'alerta' as const },
+    baixos > 0 && { texto: `${baixos} produto(s) com estoque baixo`, rota: pode.estoque ? 'estoque/comprar' : 'estoque', Icone: PackageX, tom: 'alerta' as const },
   ].filter((x) => !!x);
 }
 
@@ -90,10 +91,10 @@ export default function Inicio() {
   const recebidos = soma(pagamentosDe(vendas).filter((x) => x.pagamento.recebido && x.pagamento.recebidoEm && dia(x.pagamento.recebidoEm) === hoje).map((x) => x.pagamento.valor));
   const mov = (t: 'sangria' | 'suprimento') => soma((caixa?.movimentos ?? []).filter((m) => m.tipo === t && dia(m.data) === hoje).map((m) => m.valor));
   const despesas = soma(lancamentos.filter((l) => l.tipo === 'despesa' && l.pagoEm && dia(l.pagoEm) === hoje).map((l) => l.valor));
-  const saidas = soma([mov('sangria'), pode.gerir ? despesas : 0]);
+  const saidas = soma([mov('sangria'), pode.financeiro ? despesas : 0]);
   const ate = somaDias(hoje, 4);
   const contas = [
-    ...(pode.gerir ? lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= ate).map((l) => ({ id: l.id, nome: l.descricao, data: l.vencimento, valor: l.valor, pagar: true, rota: 'financeiro/pagar' })) : []),
+    ...(pode.financeiro ? lancamentos.filter((l) => l.tipo === 'despesa' && !l.pagoEm && l.vencimento <= ate).map((l) => ({ id: l.id, nome: l.descricao, data: l.vencimento, valor: l.valor, pagar: true, rota: 'financeiro/pagar' })) : []),
     ...receber.filter((x) => vencimentoDe(x, hoje) <= ate).map((x) => ({ id: x.pagamento.id, nome: `${x.venda.clienteNome} (ticket nº ${x.venda.numero ?? '…'})`, data: vencimentoDe(x, hoje), valor: x.pagamento.valor, pagar: false, rota: `venda/${x.venda.id}` })),
   ].sort((a, b) => a.data.localeCompare(b.data));
 
@@ -107,7 +108,7 @@ export default function Inicio() {
 
   const itens: [Painel, string, number | undefined, boolean][] = [
     ['ultimos', 'Últimos Tickets', undefined, pode.vender], ['pendentes', 'Próximos Tickets a receber (pendentes)', abertos.length + receber.length, pode.vender], ['pacotes', 'Pacotes de Banho e Tosa em andamento', pacotes.length, true],
-    ['estoque', 'Estoque abaixo ou igual ao valor mínimo', baixos.length, true], ['validade', 'Produtos com lotes próximos do vencimento/vencidos', vencendo.length, true], ['gastaram', 'Clientes que mais gastaram esse mês', undefined, pode.gerir],
+    ['estoque', 'Estoque abaixo ou igual ao valor mínimo', baixos.length, true], ['validade', 'Produtos com lotes próximos do vencimento/vencidos', vencendo.length, true], ['gastaram', 'Clientes que mais gastaram esse mês', undefined, pode.financeiro],
     ['retornos', 'Vacinas e retornos para avisar', avisar.length, true], ['sumidos', `Clientes sumidos há mais de ${g.diasSumido} dias`, sumidos.length, true], ['cadastrados', 'Últimos clientes cadastrados', undefined, true], ['internados', 'Animais internados', internados.length, true],
     ['taxi', 'Taxi Dog para hoje', taxi.filter((t) => t.status !== 'concluido').length, true], ['mensalidades', 'Mensalidades do Plano de Saúde vencidas', mensalidades.length, pode.vender],
   ];
@@ -148,13 +149,14 @@ export default function Inicio() {
       {pode.vender && <div className="ini-quadros">
         <section className="cartao ini-venda"><h2>Venda rápida</h2><ShoppingCart size={64} strokeWidth={1.5} aria-hidden /><p className="muted">Produto ou serviço sem abrir ficha.</p><a className="btn btn-primario" href="#/venda/nova">Efetuar venda rápida</a></section>
         <section className="cartao ini-caixa"><div className="secao-cab"><h2>Caixa</h2><span className="muted">{fmtDia(hoje)}</span></div>
-          <div><b>Recebidos:</b> {dinheiro(recebidos)}</div><div><b>Suprimentos:</b> {dinheiro(mov('suprimento'))}</div><div className="linha-inline"><span className="flex1"><b>{pode.gerir ? 'Despesas + Sangria' : 'Sangria'}:</b> {dinheiro(saidas)}</span><button className="btn-icone" aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} title={oculto ? 'Mostrar valores' : 'Esconder valores'} onClick={() => { setOculto(!oculto); try { localStorage.setItem('vetclin-caixa-oculto', oculto ? '0' : '1'); } catch { /* sem armazenamento: vale só agora */ } }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
+          <div><b>Recebidos:</b> {dinheiro(recebidos)}</div><div><b>Suprimentos:</b> {dinheiro(mov('suprimento'))}</div><div className="linha-inline"><span className="flex1"><b>{pode.financeiro ? 'Despesas + Sangria' : 'Sangria'}:</b> {dinheiro(saidas)}</span><button className="btn-icone" aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} title={oculto ? 'Mostrar valores' : 'Esconder valores'} onClick={() => { setOculto(!oculto); try { localStorage.setItem('vetclin-caixa-oculto', oculto ? '0' : '1'); } catch { /* sem armazenamento: vale só agora */ } }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
           <strong className="ini-total">{dinheiro(soma([recebidos, mov('suprimento'), -saidas]))}</strong>
           <a className="btn btn-contorno" href="#/caixa">{caixa ? 'Conferir detalhes' : 'Abrir o caixa'}</a></section>
-        <section className="cartao ini-contas"><h2>{pode.gerir ? 'Contas a Pagar ou Receber' : 'Contas a Receber'} (dos próximos 4 dias)</h2>
+        <section className="cartao ini-contas"><h2>{pode.financeiro ? 'Contas a Pagar ou Receber' : 'Contas a Receber'} (dos próximos 4 dias)</h2>
           <div className="lista-simples">{contas.slice(0, 5).map((x) => <a key={x.id} className="item-simples item-link" href={`#/${x.rota}`}><b className={`flex1 ${x.pagar ? 'txt-perigo' : 'txt-ok'}`}>{x.nome}</b><small className="muted">{x.data < hoje ? 'venceu em ' : ''}{fmtDia(x.data)}</small><span className={`etiqueta ${x.pagar ? 'pagar' : 'receber'}`}>{x.pagar ? 'Pagar' : 'Receber'}</span><span>{moeda(x.valor)}</span></a>)}{!contas.length && <p className="muted">Nada vencendo até {fmtDia(ate)}.</p>}</div>
-          <div className="ini-contas-pe">{contas.length > 5 && <span className="muted">mais {contas.length - 5}</span>}{pode.gerir && <a href="#/financeiro/pagar">Ver contas a pagar</a>}<a href="#/receber">Ver contas a receber</a></div></section>
+          <div className="ini-contas-pe">{contas.length > 5 && <span className="muted">mais {contas.length - 5}</span>}{pode.financeiro && <a href="#/financeiro/pagar">Ver contas a pagar</a>}<a href="#/receber">Ver contas a receber</a></div></section>
       </div>}
+      {pode.financeiro && <MetaDoMes />}
       <div className="ini-baixo">
         <div className="lista-grupo">{lista.map(([k, r, n]) => <button key={k} className={ativo === k ? 'ativo' : ''} aria-pressed={ativo === k} onClick={() => setVer(k)}>{r}{!!n && <span className="cl-conta">{n}</span>}</button>)}</div>
         <section className="cartao"><h2 className="ini-titulo">{ativo === 'ultimos' ? 'Últimos Tickets registrados' : lista.find(([k]) => k === ativo)![1]}</h2>{conteudo[ativo]()}</section>

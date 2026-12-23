@@ -1,9 +1,7 @@
 /** Regras de negócio puras (sem tela nem banco), cobertas por testes em regras.test.ts */
 import { normalizar } from '../data/diagnosticos';
 import type { Paciente } from '../types';
-import type {
-  Agendamento, Atendimento, Caixa, Cliente, Compra, FormaPagamento, ItemVenda, Lancamento, Movimento, Operacao, Pacote, Pagamento, Pet, Preventivo, Produto, Venda,
-} from './tipos';
+import type { Agendamento, Atendimento, Caixa, Cliente, ComissaoFuncionario, Compra, FaixaComissao, FormaPagamento, ItemVenda, Lancamento, Movimento, Operacao, Pacote, Pagamento, Pet, Preventivo, Produto, Venda } from './tipos';
 
 export const r2 = (n: number) => Math.round((n + Number.EPSILON * Math.sign(n)) * 100) / 100;
 export const soma = (l: number[]) => r2(l.reduce((s, n) => s + n, 0));
@@ -373,23 +371,66 @@ export function fluxoCaixa(vendas: Venda[], lancamentos: Lancamento[], de: strin
   return [...m].map(([data, x]) => ({ data, ...x })).sort((a, b) => a.data.localeCompare(b.data));
 }
 
+/** Faixa que valia no dia da venda */
+const faixaEm = (c: ComissaoFuncionario | undefined, d: string) => c?.faixas.filter((f) => f.desde <= d).sort((a, b) => b.desde.localeCompare(a.desde))[0];
+/** % do funcionário para o tipo de serviço; sem ela, a % geral dele; sem ela, a do cadastro do item */
+export function pctComissao(item: ItemVenda, categoria: string | undefined, c: ComissaoFuncionario | undefined, d: string) {
+  const f = faixaEm(c, d);
+  return (categoria !== undefined ? f?.categorias[categoria] : undefined) ?? f?.padrao ?? item.comissaoPct ?? 0;
+}
+/** Troca a comissão a partir de uma data. O que valia antes dela continua valendo para as vendas antigas. */
+export function mudarComissao(c: ComissaoFuncionario | undefined, id: string, nomes: (string | undefined)[], f: FaixaComissao, agora: string): ComissaoFuncionario {
+  return { id, criadoEm: c?.criadoEm ?? agora, nomes: [...new Set([...nomes, ...(c?.nomes ?? [])].filter((n): n is string => !!n))], faixas: [...(c?.faixas ?? []).filter((x) => x.desde < f.desde), f] };
+}
+
 /** Comissão é devida quando a venda é quitada, sobre o valor já com descontos */
-export function comissoes(vendas: Venda[], de: string, ate: string) {
-  const m = new Map<string, { profissional: string; base: number; comissao: number; itens: { venda: Venda; item: ItemVenda; base: number; comissao: number }[] }>();
+export function comissoes(vendas: Venda[], de: string, ate: string, regras: ComissaoFuncionario[] = [], produtos: Map<string, Produto> = new Map()) {
+  const porNome = new Map(regras.flatMap((c) => c.nomes.map((n) => [n, c] as const)));
+  // quem usa o nome hoje vale mais que quem usou no passado
+  regras.forEach((c) => porNome.set(c.nomes[0], c));
+  const m = new Map<string, { profissional: string; base: number; comissao: number; itens: { venda: Venda; item: ItemVenda; pct: number; base: number; comissao: number }[] }>();
   for (const v of vendas) {
     if (!quitada(v) || !dentro(v.quitadaEm, de, ate)) continue;
     for (const item of v.itens) {
-      if (!item.profissional || !item.comissaoPct) continue;
+      if (!item.profissional) continue;
+      const regra = porNome.get(item.profissional);
+      const profissional = regra?.nomes[0] ?? item.profissional;
+      const pct = pctComissao(item, produtos.get(item.produtoId)?.categoria, regra, dia(v.data));
+      if (!pct) continue;
       const base = r2(totalLiquidoItem(v, item));
-      const comissao = r2((base * item.comissaoPct) / 100);
-      const x = m.get(item.profissional) ?? { profissional: item.profissional, base: 0, comissao: 0, itens: [] };
+      const comissao = r2((base * pct) / 100);
+      const x = m.get(profissional) ?? { profissional, base: 0, comissao: 0, itens: [] };
       x.base = r2(x.base + base);
       x.comissao = r2(x.comissao + comissao);
-      x.itens.push({ venda: v, item, base, comissao });
-      m.set(item.profissional, x);
+      x.itens.push({ venda: v, item, pct, base, comissao });
+      m.set(profissional, x);
     }
   }
   return [...m.values()].sort((a, b) => b.comissao - a.comissao);
+}
+
+// ───────── Conferência do cadastro de pessoas
+export function anosCompletos(nascimento: string, hoje = dia()) {
+  return +hoje.slice(0, 4) - +nascimento.slice(0, 4) - (hoje.slice(5) < nascimento.slice(5) ? 1 : 0);
+}
+export const MAIORIDADE = 18;
+export const menorDeIdade = (nascimento?: string, hoje = dia()) => !!nascimento && anosCompletos(nascimento, hoje) < MAIORIDADE;
+
+export interface Conferencia { id: 'cpf' | 'repetido' | 'nascimento' | 'idade'; r: string; ok: boolean | undefined; erro?: string }
+/** Lista de conferência do cadastro: ok = undefined enquanto falta informação */
+export function conferirCadastro(f: Partial<Cliente>, clientes: Cliente[], id: string, hoje = dia()): Conferencia[] {
+  const doc = (f.cpfCnpj ?? '').replace(/\D/g, '');
+  const valido = doc.length === 11 && documentoValido(doc);
+  const outro = valido ? clientes.find((c) => c.id !== id && (c.cpfCnpj ?? '').replace(/\D/g, '') === doc) : undefined;
+  const nasc = f.nascimento || undefined;
+  const dataOk = !!nasc && nasc <= hoje && anosCompletos(nasc, hoje) <= 120;
+  const anos = dataOk ? anosCompletos(nasc, hoje) : 0;
+  return [
+    { id: 'cpf', r: 'CPF válido', ok: doc ? valido : undefined, erro: doc && !valido ? 'CPF inválido: confira os números' : 'Informe o CPF' },
+    { id: 'repetido', r: outro ? `CPF já cadastrado: ${outro.nome}` : 'CPF ainda não cadastrado', ok: valido ? !outro : undefined, erro: outro && `Este CPF já está no cadastro de ${outro.nome}` },
+    { id: 'nascimento', r: 'Data de nascimento', ok: nasc ? dataOk : undefined, erro: nasc ? 'Confira a data de nascimento' : 'Informe a data de nascimento' },
+    { id: 'idade', r: dataOk ? (anos >= MAIORIDADE ? `Maior de idade (${anos} anos)` : `Menor de idade (${anos} anos): cadastro bloqueado`) : 'Maior de idade', ok: dataOk ? anos >= MAIORIDADE : undefined, erro: 'Cadastro bloqueado: o cliente é menor de idade. Cadastre o responsável.' },
+  ];
 }
 
 /** Produtos e serviços mais vendidos com a classe ABC (A = 80% do faturamento, B = até 95%) */

@@ -24,6 +24,7 @@ export default function ConfigGestao({ irPara }: { irPara?: string }) {
         {num('Cliente sumido depois de (dias)', 'diasSumido')}{num('Avisar retorno com antecedência de (dias)', 'diasAvisoRetorno')}{num('Avisar validade com antecedência de (dias)', 'diasAvisoValidade')}
         {num('Agenda abre às (hora)', 'horaAbre')}{num('Agenda fecha às (hora)', 'horaFecha')}{num('Duração padrão (min)', 'duracaoPadraoMin')}
       </div></section>
+      <section className="cartao"><h2 className="cartao-titulo">Cadastro de clientes</h2><label className="check"><input id="cfg-cpf" type="checkbox" checked={g.exigirCpf} onChange={(e) => mudar((x) => { x.exigirCpf = e.target.checked; })} /> Exigir CPF e data de nascimento em cliente novo</label><small className="bloco muted">Menor de 18 anos fica sempre bloqueado.</small></section>
       <section className="cartao"><h2 className="cartao-titulo">Taxas da maquininha (%)</h2><div className="grade-form g4">{taxa('Débito', 'debito')}{taxa('Crédito à vista', 'credito')}{taxa('Crédito parcelado', 'creditoParcelado')}{taxa('Pix', 'pix')}</div></section>
       <div id="cfg-notas" />
       <Fiscal f={g.fiscal} mudar={(x) => mudar((y) => { Object.assign(y.fiscal, x); })} />
