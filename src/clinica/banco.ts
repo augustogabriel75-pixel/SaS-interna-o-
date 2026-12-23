@@ -128,7 +128,8 @@ export class Banco {
     let atual = maisNova.dados;
     let excluido = !!maisNova.excluido;
     for (const o of pendentes) {
-      const refeito = mesclar(antes, o.dados, atual);
+      // mensalidade criada em dois aparelhos: vale a que chegou primeiro, que já pode ter sido paga ou cancelada
+      const refeito = antes === undefined && atual !== undefined && o.colecao === 'vendas' && o.id.startsWith('mens-') ? atual : mesclar(antes, o.dados, atual);
       antes = o.dados;
       o.dados = refeito;
       atual = refeito;

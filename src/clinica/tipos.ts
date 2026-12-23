@@ -247,7 +247,12 @@ export interface ItemVenda {
   profissional?: string;
   comissaoPct?: number;
   /** de onde veio: diaria ou rx:<prescrição> na internação; at:<atendimento> ou prev:<aplicação> na ficha */
+  /** … ou taxi:<viagem> do Taxi Dog */
   origem?: string;
+  /** desconto dado pelo plano de saúde do animal */
+  plano?: { assinaturaId: string; coberturaId: string; nome: string; qtd: number };
+  /** cobrar sem usar o plano */
+  semPlano?: boolean;
 }
 
 export type StatusVenda = 'orcamento' | 'aberta' | 'finalizada' | 'cancelada';
@@ -258,6 +263,11 @@ export interface Venda {
   clienteNome: string;
   petId?: string;
   internacaoId?: string;
+  /** mensalidade do plano de saúde: adesão e mês (AAAA-MM) */
+  assinaturaId?: string;
+  competencia?: string;
+  /** usar o plano mesmo com mensalidade vencida */
+  planoLiberado?: boolean;
   data: string;
   status: StatusVenda;
   itens: ItemVenda[];
@@ -300,6 +310,65 @@ export interface Pacote {
   vendaId: string;
   data: string;
   cancelado?: boolean;
+}
+
+/** Plano de saúde da própria clínica */
+export interface Cobertura {
+  id: string;
+  /** p:<produto>, c:<categoria> ou g:<clinica|petshop|produto> */
+  alvo: string;
+  /** 100 = grátis */
+  descontoPct: number;
+  /** quantas vezes no período (sem valor = à vontade) */
+  limite?: number;
+  periodo: 'mes' | 'ano';
+  carenciaDias?: number;
+}
+export interface Plano {
+  id: string;
+  nome: string;
+  valor: number;
+  coberturas: Cobertura[];
+  /** dias de atraso aceitos antes de parar de dar o desconto */
+  toleranciaDias: number;
+  obs?: string;
+  ativo: boolean;
+  criadoEm: string;
+}
+/** Adesão de um animal a um plano */
+export interface Assinatura {
+  id: string;
+  planoId: string;
+  clienteId: string;
+  petId: string;
+  valor: number;
+  inicio: string;
+  primeiroVencimento: string;
+  /** voltou de uma suspensão: não cobra os meses parados */
+  cobrarDesde?: string;
+  status: 'ativa' | 'suspensa' | 'cancelada';
+  canceladaEm?: string;
+  motivo?: string;
+  obs?: string;
+  criadoEm: string;
+}
+
+/** Viagem do Taxi Dog */
+export interface Transporte {
+  id: string;
+  clienteId: string;
+  petId?: string;
+  data: string;
+  tipo: 'buscar' | 'levar' | 'ida_volta';
+  horaBusca?: string;
+  horaEntrega?: string;
+  endereco: string;
+  motorista?: string;
+  valor: number;
+  status: 'agendado' | 'buscando' | 'na_clinica' | 'levando' | 'concluido' | 'cancelado';
+  agendamentoId?: string;
+  obs?: string;
+  criadoEm: string;
 }
 
 export interface Fornecedor { id: string; nome: string; cnpj?: string; telefone?: string; email?: string; contato?: string; obs?: string }
@@ -375,13 +444,16 @@ export interface Colecoes {
   vendas: Venda;
   caixas: Caixa;
   pacotes: Pacote;
+  planos: Plano;
+  assinaturas: Assinatura;
+  transportes: Transporte;
   fornecedores: Fornecedor;
   compras: Compra;
   lancamentos: Lancamento;
   notas: Nota;
 }
 export type Colecao = keyof Colecoes;
-export const COLECOES: Colecao[] = ['clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos', 'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'fornecedores', 'compras', 'lancamentos', 'notas'];
+export const COLECOES: Colecao[] = ['clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos', 'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas'];
 
 export type Operacao = { [C in Colecao]: { colecao: C; dados: Colecoes[C]; excluir?: boolean } }[Colecao];
 
@@ -417,7 +489,7 @@ export interface ConfigGestao {
   taxas: { debito: number; credito: number; creditoParcelado: number; pix: number };
   categoriasProduto: string[];
   categoriasDespesa: string[];
-  mensagens: { retorno: string; sumido: string; agenda: string; aniversario: string; cobranca: string };
+  mensagens: { retorno: string; sumido: string; agenda: string; aniversario: string; cobranca: string; taxi: string };
   termos: { id: string; titulo: string; tipo: TipoDocumento; texto: string }[];
   /** dias sem atendimento na agenda */
   bloqueios: { id: string; de: string; ate: string; motivo: string }[];

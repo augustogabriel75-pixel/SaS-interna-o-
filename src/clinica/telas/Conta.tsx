@@ -12,6 +12,7 @@ import { cadastroDaInternacao, diarias, moeda, novoId, r3, situacaoVenda, soma, 
 import type { Paciente } from '../../types';
 import type { Operacao, Produto, Venda } from '../tipos';
 import { itemDe } from './Vendas';
+import { usePlanos } from '../usoPlano';
 
 /** Conta da internação: junta diárias, medicações aplicadas e outros itens numa comanda */
 export default function Conta({ p }: { p: Paciente }) {
@@ -25,6 +26,7 @@ export default function Conta({ p }: { p: Paciente }) {
   const produtos = useLista('produtos');
   const mapa = useMapa('produtos');
   const todas = useLista('vendas');
+  const { aplicar } = usePlanos();
   const contas = useMemo(() => todas.filter((v) => v.internacaoId === p.id && v.status !== 'cancelada'), [todas, p.id]);
   const aberta = contas.find((v) => v.status === 'aberta');
   const itens = contas.flatMap((v) => v.itens);
@@ -42,7 +44,7 @@ export default function Conta({ p }: { p: Paciente }) {
     }
     const v: Venda = aberta ?? { id: novoId(), clienteId, clienteNome: p.tutor.nome, petId, internacaoId: p.id, data: new Date().toISOString(), status: 'aberta', itens: [], desconto: 0, pagamentos: [], atendente: eu, criadoEm: new Date().toISOString() };
     const igual = v.itens.find((i) => i.produtoId === prod.id && i.origem === origem && i.preco === prod.preco);
-    ops.push({ colecao: 'vendas', dados: { ...v, itens: igual ? v.itens.map((i) => (i === igual ? { ...i, qtd: r3(i.qtd + qtd) } : i)) : [...v.itens, itemDe(prod, { qtd, origem })] } });
+    ops.push({ colecao: 'vendas', dados: aplicar({ ...v, itens: igual ? v.itens.map((i) => (i === igual ? { ...i, qtd: r3(i.qtd + qtd) } : i)) : [...v.itens, itemDe(prod, { qtd, origem })] }) });
     gravar(ops);
     toast(`${prod.nome} lançado na conta`);
   };

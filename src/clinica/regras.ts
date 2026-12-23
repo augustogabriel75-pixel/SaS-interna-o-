@@ -248,7 +248,8 @@ export function ultimasVisitas(clientes: Cliente[], f: FontesVisita) {
     if (id && d && dia(d) > (m.get(id) ?? '')) m.set(id, dia(d));
   };
   clientes.forEach((c) => v(c.id, c.ultimaVisitaAntiga));
-  f.vendas.forEach((x) => x.status === 'finalizada' && v(x.clienteId, x.data));
+  // mensalidade do plano não é visita
+  f.vendas.forEach((x) => x.status === 'finalizada' && !x.assinaturaId && v(x.clienteId, x.data));
   f.atendimentos.forEach((x) => v(x.clienteId, x.data));
   f.agendamentos.forEach((x) => x.status === 'concluido' && v(x.clienteId, x.inicio));
   f.preventivos.forEach((x) => !x.cancelado && v(x.clienteId, x.data));
@@ -475,11 +476,11 @@ export function clientesQueMaisGastaram(vendas: Venda[], de: string, ate: string
   return [...m.values()].sort((a, b) => b.total - a.total);
 }
 
-/** Tickets fechados agrupados por mês (AAAA-MM) ou por dia */
+/** Tickets fechados agrupados por mês (AAAA-MM) ou por dia, sem as mensalidades do plano */
 export function ticketMedio(vendas: Venda[], de: string, ate: string, por: 'mes' | 'dia') {
   const m = new Map<string, { quando: string; tickets: number; total: number }>();
   for (const v of vendas) {
-    if (v.status !== 'finalizada' || !dentro(v.data, de, ate)) continue;
+    if (v.status !== 'finalizada' || v.assinaturaId || !dentro(v.data, de, ate)) continue;
     const quando = por === 'mes' ? dia(v.data).slice(0, 7) : dia(v.data);
     const x = m.get(quando) ?? { quando, tickets: 0, total: 0 };
     x.tickets++;

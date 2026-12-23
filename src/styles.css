@@ -699,6 +699,7 @@ a.item-simples.item-link:hover { background: var(--superficie-2); }
 .tl-corpo { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 4px; }
 details > summary { cursor: pointer; }
 .linha-inline > .busca { flex: 1 1 240px; }
+.linha-inline > select { width: auto; }
 .btn[disabled] { opacity: .55; cursor: not-allowed; }
 
 /* Busca com lista (cliente e produto) */
@@ -965,6 +966,23 @@ button.combo-item:hover, button.combo-item:focus-visible { background: var(--pri
 .btn-largo { min-width: 240px; justify-content: center; }
 .clinica .btn-escuro { background: #343a40; color: #fff; } .clinica .btn-escuro:hover { background: #23272b; }
 .clinica .btn-contorno { border: 1px solid var(--primaria); color: var(--primaria); background: none; } .clinica .btn-contorno:hover { background: var(--bt-azul); color: #fff; }
+
+/* Plano de saúde e Taxi Dog */
+.linha-cobertura { display: grid; grid-template-columns: minmax(200px, 2.4fr) repeat(4, minmax(84px, 1fr)) 40px; gap: 10px; align-items: end; }
+.lista-cobertura { margin: 6px 0 0; padding-left: 22px; line-height: 1.7; }
+.plano-nome { font-size: 1.15rem; font-weight: 600; }
+.td-endereco { min-width: 210px; white-space: normal; }
+.apagado td { opacity: .55; }
+@media (max-width: 760px) {
+  .tabela-taxi thead { display: none; }
+  .tabela-taxi, .tabela-taxi tbody { display: block; }
+  .tabela-taxi tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; border-bottom: 1px solid var(--borda); }
+  .tabela.tabela-taxi td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
+  .tabela-taxi td[data-r]:not(:empty)::before { content: attr(data-r); display: block; font-size: .75rem; font-weight: 400; color: var(--texto-2); }
+  .tabela.tabela-taxi td.td-endereco, .tabela.tabela-taxi td:last-child { grid-column: 1 / -1; }
+  .tabela-taxi .acoes-linha { flex-wrap: wrap; }
+}
+@media (max-width: 760px) { .linha-cobertura { grid-template-columns: 1fr 1fr; padding-bottom: 14px; border-bottom: 1px solid var(--borda); } .linha-cobertura > :first-child { grid-column: 1 / -1; } }
 
 /* Tela inicial */
 .ini-cima { display: grid; grid-template-columns: minmax(0, 3fr) minmax(270px, 1fr); gap: 24px; align-items: start; }

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { AlertTriangle, AppWindow, Bath, BedDouble, Bug, CalendarDays, CalendarPlus, ClipboardList, CloudUpload, Download, FileText, FlaskConical, Paperclip, Pencil, Printer, Scale, Scissors, ShoppingCart, SquarePen, Stethoscope, StickyNote, Syringe, Trash2, UserRound, Video, X, ZoomIn, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, AppWindow, Bath, BedDouble, Bug, CalendarDays, CalendarPlus, ClipboardList, CloudUpload, Download, FileText, FlaskConical, HeartPulse, Paperclip, Pencil, Printer, Scale, Scissors, ShoppingCart, SquarePen, Stethoscope, StickyNote, Syringe, Trash2, UserRound, Video, X, ZoomIn, type LucideIcon } from 'lucide-react';
 import { usePode } from '../../auth';
 import { NUVEM, supabase } from '../../lib/supabase';
 import { assinatura, useStore } from '../../store';
@@ -17,13 +17,15 @@ import { ClienteForm, PetForm } from '../Cadastros';
 import Conta from './Conta';
 import { Editor, itemDe, TabelaTickets } from './Vendas';
 import { AgendaForm } from './AgendaClinica';
+import { PlanoDoPet } from './Planos';
+import { usePlanos } from '../usoPlano';
 import { contasReceber, diasEntre, dia, fmtDia, grupoItem, idadeTexto, lancarNoTicket, moeda, novoId, situacaoVenda, soma, somaDias, totalItem, totalVenda, ultimosPorGrupo } from '../regras';
 import type { Anexo, Atendimento, Cliente, Documento, Operacao, Pet, Preventivo, TipoDocumento, TipoRetorno } from '../tipos';
 
 export const SECOES: [string, string, LucideIcon][] = [
   ['geral', 'Geral', AppWindow], ['agendamentos', 'Agendamentos', CalendarDays], ['consultas', 'Consultas', Stethoscope], ['anexos', 'Anexos', CloudUpload], ['videos', 'Vídeos', Video], ['anotacoes', 'Anotações', SquarePen],
   ['receituario', 'Receituário', FileText], ['exames', 'Exames', FlaskConical], ['vacinas', 'Vacinas', Syringe], ['vermifugos', 'Vermífugos / Antipulgas', Bug], ['cirurgias', 'Cirurgias', Scissors], ['pesagens', 'Pesagens', Scale],
-  ['internacao', 'Internação', BedDouble], ['pacotes', 'Pacotes Banho e Tosa', Bath], ['servicos', 'Serviços Executados', ClipboardList], ['documentos', 'Imprimir Documentos', Printer],
+  ['internacao', 'Internação', BedDouble], ['pacotes', 'Pacotes Banho e Tosa', Bath], ['plano', 'Plano de Saúde', HeartPulse], ['servicos', 'Serviços Executados', ClipboardList], ['documentos', 'Imprimir Documentos', Printer],
 ];
 
 /** Moldura da ficha: animal e cliente em cima, botões na lateral */
@@ -37,6 +39,7 @@ export function MolduraPet({ pet, ativa, children }: { pet: Pet; ativa: string; 
   const peso = pet.pesos[pet.pesos.length - 1];
   const internado = db.pacientes.find((p) => p.petId === pet.id && p.status === 'internado');
   const devendo = soma(contasReceber(vendas).map((x) => x.pagamento.valor)) + soma(vendas.filter((v) => v.status === 'aberta').map(totalVenda));
+  const plano = usePlanos().situacao(pet.id);
   const dado = (r: string, v?: ReactNode) => (v ? <span><b>{r}:</b> {v}</span> : null);
   const lupa = (q: 'animal' | 'cliente') => <button className="ficha-lupa" aria-expanded={aberto === q} aria-label={`Ver todos os dados do ${q}`} title={`Ver todos os dados do ${q}`} onClick={() => setAberto(aberto === q ? null : q)}>{aberto === q ? <X size={17} /> : <ZoomIn size={17} />}</button>;
   return (
@@ -46,7 +49,7 @@ export function MolduraPet({ pet, ativa, children }: { pet: Pet; ativa: string; 
           <div className={`ficha-foto ${avatarDe(pet.especie)}`}><IconePet especie={pet.especie} size={22} /></div>
           <div className="ficha-dados">
             <small>DADOS DO ANIMAL</small>
-            <div className="ficha-linha"><h1><b>Nome:</b> <a href={`#/pet/${pet.id}`}>{pet.nome}</a></h1>{dado('Carteirinha', pet.codigoAntigo)}{dado('Espécie', ESPECIES[pet.especie])}{dado('Idade', idadeTexto(pet.nascimento))}{dado('Peso', peso && <span className="cp-peso">{peso.kg.toLocaleString('pt-BR')} kg</span>)}{pet.obitoEm && <Badge>Óbito em {fmtDia(pet.obitoEm)}</Badge>}{internado && <a href={`#/paciente/${internado.id}`}><Badge tom="info"><BedDouble size={12} /> Internado</Badge></a>}</div>
+            <div className="ficha-linha"><h1><b>Nome:</b> <a href={`#/pet/${pet.id}`}>{pet.nome}</a></h1>{dado('Carteirinha', pet.codigoAntigo)}{dado('Espécie', ESPECIES[pet.especie])}{dado('Idade', idadeTexto(pet.nascimento))}{dado('Peso', peso && <span className="cp-peso">{peso.kg.toLocaleString('pt-BR')} kg</span>)}{dado('Plano', plano && <a href={`#/pet/${pet.id}/plano`}>{plano.bloqueio ? <b className="txt-perigo">{plano.plano.nome} ({plano.bloqueio === 'vencido' ? 'vencido' : plano.bloqueio === 'suspenso' ? 'suspenso' : 'começa depois'})</b> : plano.plano.nome}</a>)}{pet.obitoEm && <Badge>Óbito em {fmtDia(pet.obitoEm)}</Badge>}{internado && <a href={`#/paciente/${internado.id}`}><Badge tom="info"><BedDouble size={12} /> Internado</Badge></a>}</div>
             {aberto === 'animal' && <><div className="ficha-linha">{dado('Raça', pet.raca)}{dado('Sexo', pet.sexo === 'macho' ? 'Macho' : 'Fêmea')}{dado('Castrado', pet.castrado ? 'Sim' : 'Não')}{dado('Nascimento', pet.nascimento && fmtDia(pet.nascimento))}{dado('Pelagem', pet.pelagem)}{dado('Chip', pet.microchip)}</div><button className="link" onClick={() => setModal('animal')}>Editar dados do animal</button></>}
           </div>
           {lupa('animal')}
@@ -92,6 +95,7 @@ export default function PetFicha({ id, aba = 'geral' }: { id: string; aba?: stri
     : aba === 'vermifugos' ? <Vacinas pet={pet} cliente={cliente} outros />
     : aba === 'pesagens' ? <Pesos pet={pet} />
     : aba === 'pacotes' ? <Pacotes pet={pet} />
+    : aba === 'plano' ? <PlanoDoPet pet={pet} />
     : aba === 'servicos' ? <Servicos pet={pet} />
     : aba === 'documentos' ? <Documentos key="doc" pet={pet} cliente={cliente} titulo="Imprimir documentos" botao="Novo documento" vazio="Nenhum atestado ou termo encontrado para esse animal" tipos={['termo', 'atestado', 'outro']} />
     : aba === 'internacao' ? <Internacoes pet={pet} />
@@ -336,6 +340,7 @@ export function PreventivoForm({ inicial, noTicket, onFechar }: { inicial: Parti
   const pode = usePode();
   const vendas = useLista('vendas');
   const cliente = useMapa('clientes').get(inicial.clienteId ?? '');
+  const { aplicar } = usePlanos();
   const [cobrar, setCobrar] = useState(!!noTicket);
   const eu = useUsuario();
   const [f, setF] = useState<Partial<Preventivo>>(() => ({ tipo: 'vacina', data: dia(), aplicadoPor: eu, ...inicial }));
@@ -351,7 +356,7 @@ export function PreventivoForm({ inicial, noTicket, onFechar }: { inicial: Parti
     if (f.proximaEm && f.proximaEm <= f.data!) return toast('A próxima data precisa ser depois da aplicação', 'erro');
     const id = f.id ?? novoId();
     const ops: Operacao[] = [{ colecao: 'preventivos', dados: { ...(f as Preventivo), id, nome: f.nome.trim(), grupo: f.grupo?.trim() || f.nome.trim(), proximaEm: f.proximaEm || undefined, validade: f.validade || undefined } }];
-    if (produto && cobrar) ops.push({ colecao: 'vendas', dados: lancarNoTicket(vendas, cliente!, f.petId!, [itemDe(produto, { origem: `prev:${id}`, profissional: f.aplicadoPor })], eu, new Date().toISOString()) });
+    if (produto && cobrar) ops.push({ colecao: 'vendas', dados: aplicar(lancarNoTicket(vendas, cliente!, f.petId!, [itemDe(produto, { origem: `prev:${id}`, profissional: f.aplicadoPor })], eu, new Date().toISOString())) });
     gravar(ops);
     toast(produto && cobrar ? 'Registrado e lançado no ticket' : 'Registro salvo');
     onFechar();

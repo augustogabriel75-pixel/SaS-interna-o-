@@ -10,7 +10,9 @@ import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { BotaoZap, opcoes, SeletorCliente, SelProfissional, STATUS_AGENDA, TIPOS_AGENDA, TIPOS_RETORNO } from '../comum';
 import { agrupar, bloqueioDe, dia, fmtDia, novoId, somaDias, somaMeses, type Retorno } from '../regras';
 import { useRetornos } from './Relacionamento';
-import type { Agendamento, Operacao, StatusAgenda, TipoAgenda } from '../tipos';
+import { enderecoDe, moverTransporte, novoTransporte, servicoTaxi, somaMinutos } from '../planos';
+import { STATUS_TAXI, TIPOS_TAXI } from './TaxiDog';
+import type { Agendamento, Operacao, StatusAgenda, TipoAgenda, Transporte } from '../tipos';
 
 const PX_HORA = 80;
 const minutos = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
@@ -193,6 +195,7 @@ function Detalhe({ a, onFechar, onEditar }: { a: Agendamento; onFechar: () => vo
   const pode = usePode();
   const c = useMapa('clientes').get(a.clienteId);
   const p = useMapa('pets').get(a.petId ?? '');
+  const taxi = useLista('transportes').find((t) => t.agendamentoId === a.id && t.status !== 'cancelado');
   return (
     <Modal aberto onFechar={onFechar} titulo={`${TIPOS_AGENDA[a.tipo].r} — ${p?.nome ?? c?.nome ?? ''}`} rodape={<>
       <button className="btn btn-secundario" onClick={onEditar}><Pencil size={15} /> Editar</button><span className="flex1" />
@@ -202,8 +205,9 @@ function Detalhe({ a, onFechar, onEditar }: { a: Agendamento; onFechar: () => vo
       <div className="aba-conteudo">
         <p className="sem-margem"><b>{fmtDia(a.inicio)} às {fmtHora(a.inicio)}</b> ({a.duracaoMin} min){a.profissional && ` • ${a.profissional}`}</p>
         <p className="sem-margem">Tutor: <a href={`#/cliente/${a.clienteId}`}>{c?.nome}</a> {c?.telefone}{p && <> • Pet: <a href={`#/pet/${p.id}`}>{p.nome}</a></>}</p>
+        {taxi && <p className="sem-margem">Taxi Dog: <a href={`#/taxidog?data=${taxi.data}`}>{TIPOS_TAXI[taxi.tipo]}</a> {[taxi.horaBusca && `busca às ${taxi.horaBusca}`, taxi.horaEntrega && `entrega às ${taxi.horaEntrega}`].filter(Boolean).join(', ')} <Badge tom={STATUS_TAXI[taxi.status].tom}>{STATUS_TAXI[taxi.status].r}</Badge></p>}
         {a.obs && <p className="sem-margem pre">{a.obs}</p>}
-        <Campo rotulo="Situação"><Chips<StatusAgenda> permitirLimpar={false} valor={a.status} onChange={(v) => { if (!v) return; gravar({ colecao: 'agendamentos', dados: { ...a, status: v } }); if (v === 'cancelado') onFechar(); }} opcoes={opcoes(STATUS_AGENDA)} /></Campo>
+        <Campo rotulo="Situação"><Chips<StatusAgenda> permitirLimpar={false} valor={a.status} onChange={(v) => { if (!v) return; gravar([{ colecao: 'agendamentos', dados: { ...a, status: v } }, ...(taxi?.status === 'agendado' && (v === 'cancelado' || v === 'faltou') ? [{ colecao: 'transportes' as const, dados: { ...taxi, status: 'cancelado' as const } }] : [])]); if (v === 'cancelado') onFechar(); }} opcoes={opcoes(STATUS_AGENDA)} /></Campo>
         <div><BotaoZap telefone={c?.telefone} bloqueado={c?.naoContatar} rotulo="Confirmar por WhatsApp" texto={preencher(g.mensagens.agenda, { tutor: c?.nome.split(' ')[0], pet: p?.nome ?? 'seu pet', clinica: db.config.clinica, data: fmtDia(a.inicio), hora: fmtHora(a.inicio), item: TIPOS_AGENDA[a.tipo].r.toLowerCase() })} /></div>
       </div>
     </Modal>
@@ -219,6 +223,10 @@ export function AgendaForm({ inicial, onFechar, onSalvo }: { inicial: Partial<Ag
   const [f, setF] = useState<Partial<Agendamento>>(() => ({ tipo: 'consulta', duracaoMin: g.duracaoPadraoMin, status: 'agendado', ...inicial }));
   const [dt, setDt] = useState(() => { const d = new Date(inicial.inicio ?? agora); if (!inicial.inicio) { d.setHours(d.getHours() + 1, 0, 0, 0); } return { d: dia(d), h: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }; });
   const [rep, setRep] = useState({ cada: 0, vezes: 4 });
+  const produtos = useLista('produtos');
+  const cliente = useMapa('clientes').get(f.clienteId ?? '');
+  const viagem = useLista('transportes').find((t) => !!f.id && t.agendamentoId === f.id && t.status !== 'cancelado');
+  const [taxi, setTaxi] = useState<Transporte['tipo'] | ''>('');
   const set = (x: Partial<Agendamento>) => setF((a) => ({ ...a, ...x }));
   const inicio = dt.d && dt.h ? new Date(`${dt.d}T${dt.h}`).toISOString() : '';
   const fim = inicio && fimDe({ inicio, duracaoMin: f.duracaoMin ?? 30 });
@@ -233,8 +241,16 @@ export function AgendaForm({ inicial, onFechar, onSalvo }: { inicial: Partial<Ag
     const datas = Array.from({ length: vezes }, (_, i) => (rep.cada === 30 ? somaMeses(dt.d, i) : somaDias(dt.d, rep.cada * i)));
     const livres = mudouDia ? datas.filter((d) => !bloqueioDe(g.bloqueios, d)) : datas;
     if (!livres.length) return toast(`Data bloqueada na agenda${bloqueado?.motivo ? `: ${bloqueado.motivo}` : ''}`, 'erro');
-    gravar(livres.map((d, i): Operacao => {
-      return { colecao: 'agendamentos', dados: { ...(f as Agendamento), id: i === 0 && f.id ? f.id : novoId(), inicio: new Date(`${d}T${dt.h}`).toISOString(), serieId, criadoEm: f.criadoEm ?? new Date().toISOString() } };
+    const criadoEm = new Date().toISOString();
+    gravar(livres.flatMap((d, i): Operacao[] => {
+      const ag: Agendamento = { ...(f as Agendamento), id: i === 0 && f.id ? f.id : novoId(), inicio: new Date(`${d}T${dt.h}`).toISOString(), serieId, criadoEm: f.criadoEm ?? criadoEm };
+      const ops: Operacao[] = [{ colecao: 'agendamentos', dados: ag }];
+      if (viagem && inicial.inicio && inicial.inicio !== ag.inicio) ops.push({ colecao: 'transportes', dados: moverTransporte(viagem, inicial.inicio, ag.inicio) });
+      if (taxi && !viagem) ops.push({ colecao: 'transportes', dados: novoTransporte({
+        clienteId: ag.clienteId, petId: ag.petId, data: d, tipo: taxi, agendamentoId: ag.id, endereco: enderecoDe(cliente), valor: servicoTaxi(produtos, criadoEm).produto.preco,
+        horaBusca: taxi === 'levar' ? undefined : somaMinutos(dt.h, -40), horaEntrega: taxi === 'buscar' ? undefined : somaMinutos(dt.h, ag.duracaoMin),
+      }, criadoEm) });
+      return ops;
     }));
     toast(livres.length < datas.length ? `${livres.length} horário(s) marcado(s); ${datas.length - livres.length} data(s) bloqueada(s) ficaram de fora` : vezes > 1 ? `${vezes} horários marcados` : f.id ? 'Horário atualizado' : 'Horário marcado');
     onSalvo?.();
@@ -254,6 +270,7 @@ export function AgendaForm({ inicial, onFechar, onSalvo }: { inicial: Partial<Ag
         <Campo rotulo="Observações" span={4}><input value={f.obs ?? ''} onChange={(e) => set({ obs: e.target.value })} /></Campo>
         {!f.id && <Campo rotulo="Repetir" span={2}><select value={rep.cada} onChange={(e) => setRep({ ...rep, cada: +e.target.value })}><option value={0}>Não repetir</option><option value={7}>Toda semana</option><option value={14}>A cada 15 dias (2 semanas)</option><option value={30}>Todo mês</option></select></Campo>}
         {!f.id && rep.cada > 0 && <Campo rotulo="Quantas vezes"><input type="number" min={2} max={52} value={rep.vezes} onChange={(e) => setRep({ ...rep, vezes: +e.target.value })} /></Campo>}
+        {viagem ? <small className="span-4 muted">Tem Taxi Dog marcado. Se mudar o horário aqui, a viagem acompanha.</small> : <Campo rotulo="Taxi Dog" span={2} dica={taxi ? `Busca 40 min antes e leva no fim; ajuste em Agendamentos → Taxi Dog.${enderecoDe(cliente) ? '' : ' O cliente está sem endereço no cadastro.'}` : undefined}><select id="ag-taxi" value={taxi} onChange={(e) => setTaxi(e.target.value as typeof taxi)}><option value="">Não</option>{opcoes(TIPOS_TAXI).map((o) => <option key={o.v} value={o.v}>{o.r}</option>)}</select></Campo>}
         {f.serieId && <Badge tom="info">Faz parte de uma série; só este horário será alterado</Badge>}
       </div>
     </Modal>

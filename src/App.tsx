@@ -23,6 +23,9 @@ import Estoque, { CompraNova } from './clinica/telas/Estoque';
 import { Aniversarios, Retornos, Sumidos } from './clinica/telas/Relacionamento';
 import Financeiro, { Receber } from './clinica/telas/Financeiro';
 import Notas from './clinica/telas/Notas';
+import Planos from './clinica/telas/Planos';
+import TaxiDog from './clinica/telas/TaxiDog';
+import { useGerarMensalidades } from './clinica/usoPlano';
 import Importar from './clinica/telas/Importar';
 import ConfigGestao from './clinica/telas/ConfigGestao';
 
@@ -31,13 +34,13 @@ type ItemMenu = { rota: string; rotulo: string; exige?: keyof Permissoes; so?: '
 const MENU: { rotulo: string; rota?: string; itens: ItemMenu[] }[] = [
   { rotulo: 'Listar', itens: [
     { rota: 'clientes', rotulo: 'Clientes e Animais' }, { rota: 'animais', rotulo: 'Animais' }, { rota: 'estoque/itens?ver=clinica', rotulo: 'Serviços Clínica' }, { rota: 'estoque/itens?ver=petshop', rotulo: 'Serviços Pet Shop' }, { rota: 'estoque/itens?ver=produto', rotulo: 'Produtos' },
-    { rota: 'usuarios', rotulo: 'Funcionários', exige: 'admin', so: 'nuvem' }, { rota: 'profissionais', rotulo: 'Funcionários', so: 'local' }, { rota: 'ajustes?ir=modelos', rotulo: 'Modelos de documentos', exige: 'configurar' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedores', exige: 'vender' },
+    { rota: 'usuarios', rotulo: 'Funcionários', exige: 'admin', so: 'nuvem' }, { rota: 'profissionais', rotulo: 'Funcionários', so: 'local' }, { rota: 'ajustes?ir=modelos', rotulo: 'Modelos de documentos', exige: 'configurar' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedores', exige: 'vender' }, { rota: 'planos/planos', rotulo: 'Planos de Saúde' },
     { rota: 'sumidos', rotulo: 'Clientes sumidos' }, { rota: 'aniversarios', rotulo: 'Aniversariantes' },
   ] },
   { rotulo: 'Cadastros', itens: [
     { rota: 'cadastro', rotulo: 'Cliente e Animal' }, { rota: 'estoque/itens?novo=1', rotulo: 'Produto ou Serviço', exige: 'vender' }, { rota: 'estoque/fornecedores', rotulo: 'Fornecedor', exige: 'vender' }, { rota: 'importar', rotulo: 'Importar do sistema antigo', exige: 'configurar' },
   ] },
-  { rotulo: 'Agendamentos', itens: [{ rota: 'agendamentos', rotulo: 'Agenda' }, { rota: 'retornos', rotulo: 'Vacinas e retornos' }] },
+  { rotulo: 'Agendamentos', itens: [{ rota: 'agendamentos', rotulo: 'Agenda' }, { rota: 'taxidog', rotulo: 'Taxi Dog' }, { rota: 'retornos', rotulo: 'Vacinas e retornos' }] },
   { rotulo: 'Relatórios', itens: [
     { rota: 'retornos', rotulo: 'Vacinas e retornos' }, { rota: 'sumidos', rotulo: 'Clientes sumidos' }, { rota: 'aniversarios', rotulo: 'Aniversariantes' }, { rota: 'financeiro/clientes', rotulo: 'Clientes que mais gastaram', exige: 'gerir' }, { rota: 'financeiro/itens', rotulo: 'Mais vendidos', exige: 'gerir' }, { rota: 'estoque/movimentos', rotulo: 'Movimentações do estoque' }, { rota: 'estoque/validade', rotulo: 'Validade dos produtos' },
   ] },
@@ -51,7 +54,7 @@ const MENU: { rotulo: string; rota?: string; itens: ItemMenu[] }[] = [
     { rota: 'vendas', rotulo: 'Tickets', exige: 'vender' }, { rota: 'vendas?status=aberta', rotulo: 'Recepção (tickets pendentes)', exige: 'vender' }, { rota: 'financeiro/ticket-medio', rotulo: 'Ticket médio', exige: 'gerir' }, { rota: 'financeiro/resumo', rotulo: 'Financeiro Geral', exige: 'gerir' }, { rota: 'caixa', rotulo: 'Caixa', exige: 'vender' },
     { rota: 'financeiro/pagar', rotulo: 'Contas a pagar', exige: 'gerir' }, { rota: 'receber', rotulo: 'Contas a receber', exige: 'vender' }, { rota: 'financeiro/pagamentos', rotulo: 'Pagamentos recebidos e efetuados', exige: 'gerir' }, { rota: 'financeiro/comissoes', rotulo: 'Comissões de Funcionários', exige: 'gerir' },
     { rota: 'financeiro/fluxo', rotulo: 'Fluxo de caixa', exige: 'gerir' }, { rota: 'financeiro/grupos', rotulo: 'Relatório Grupo de Contas', exige: 'gerir' }, { rota: 'financeiro/itens?ver=produto', rotulo: 'Financeiro Produtos', exige: 'gerir' }, { rota: 'financeiro/itens?ver=clinica', rotulo: 'Financeiro Serviços Clínica', exige: 'gerir' }, { rota: 'financeiro/itens?ver=petshop', rotulo: 'Financeiro Serviços Pet Shop', exige: 'gerir' },
-    { rota: 'receber?vencidas=1', rotulo: 'Inadimplentes', exige: 'vender' }, { rota: 'vendas?status=orcamento', rotulo: 'Orçamentos', exige: 'vender' },
+    { rota: 'receber?vencidas=1', rotulo: 'Inadimplentes', exige: 'vender' }, { rota: 'planos/mensalidades', rotulo: 'Mensalidades do Plano de Saúde', exige: 'vender' }, { rota: 'planos/assinantes', rotulo: 'Assinantes do Plano de Saúde', exige: 'vender' }, { rota: 'vendas?status=orcamento', rotulo: 'Orçamentos', exige: 'vender' },
   ] },
   { rotulo: 'Configurações', itens: [
     { rota: 'inicio', rotulo: 'Início' }, { rota: 'venda/nova', rotulo: 'Venda rápida', exige: 'vender' }, { rota: 'retornos', rotulo: 'Envio de lembretes' }, { rota: 'ajustes?ir=modelos', rotulo: 'Documentos e impressões', exige: 'configurar' }, { rota: 'ajustes', rotulo: 'Dados da Clínica', exige: 'configurar' }, { rota: 'usuarios', rotulo: 'Usuários e acessos', exige: 'admin', so: 'nuvem' },
@@ -65,7 +68,7 @@ const ROTA_EXIGE: Record<string, keyof Permissoes> = { usuarios: 'admin', ajuste
 const LUGAR: Record<string, [string, string]> = {
   clientes: ['Listar', 'Clientes'], animais: ['Listar', 'Animais'], cliente: ['Listar', 'Cliente'], pet: ['Listar', 'Animal'], atender: ['Listar', 'Atendimento'], sumidos: ['Listar', 'Clientes sumidos'], aniversarios: ['Listar', 'Aniversariantes'],
   cadastro: ['Cadastros', 'Cadastro Cliente'], importar: ['Cadastros', 'Importar dados'], agendamentos: ['Agendamentos', 'Agendamentos'], retornos: ['Agendamentos', 'Vacinas e retornos'], estoque: ['Estoque', 'Estoque'], compra: ['Estoque', 'Entrada de mercadoria'],
-  vendas: ['Financeiro', 'Tickets'], venda: ['Financeiro', 'Ticket'], caixa: ['Financeiro', 'Caixa'], receber: ['Financeiro', 'Contas a receber'], notas: ['Notas', 'Notas fiscais'], financeiro: ['Financeiro', 'Financeiro'],
+  vendas: ['Financeiro', 'Tickets'], venda: ['Financeiro', 'Ticket'], caixa: ['Financeiro', 'Caixa'], receber: ['Financeiro', 'Contas a receber'], notas: ['Notas', 'Notas fiscais'], financeiro: ['Financeiro', 'Financeiro'], planos: ['Listar', 'Plano de Saúde'], taxidog: ['Agendamentos', 'Taxi Dog'],
   ajustes: ['Configurações', 'Dados da Clínica'], profissionais: ['Listar', 'Funcionários'], usuarios: ['Configurações', 'Usuários e acessos'],
 };
 
@@ -80,6 +83,7 @@ function AppClinica() {
   const { perfil, pode, sair } = useAuth();
   const { pendentes: pendGestao, sincronizar: sincGestao } = useDados();
   const pendentes = sync.pendentes + pendGestao;
+  useGerarMensalidades();
   const avisos = useAvisos();
   const pets = useMapa('pets');
   const clientes = useMapa('clientes');
@@ -118,6 +122,8 @@ function AppClinica() {
     case 'cliente': conteudo = <ClienteFicha key={partes[1]} id={partes[1]} aba={partes[2]} />; break;
     case 'pet': conteudo = <PetFicha key={partes[1]} id={partes[1]} aba={partes[2]} />; break;
     case 'atender': conteudo = <Atender key={partes[1] + params.toString()} petId={partes[1]} editarId={params.get('editar') ?? undefined} agendamentoId={params.get('ag') ?? undefined} tipo={params.get('tipo') ?? undefined} />; break;
+    case 'taxidog': conteudo = <TaxiDog key={params.toString()} dataInicial={params.get('data') ?? undefined} />; break;
+    case 'planos': conteudo = <Planos aba={partes[1]} />; break;
     case 'retornos': conteudo = <Retornos />; break;
     case 'sumidos': conteudo = <Sumidos />; break;
     case 'aniversarios': conteudo = <Aniversarios />; break;

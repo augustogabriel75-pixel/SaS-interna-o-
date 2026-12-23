@@ -13,6 +13,7 @@ import { MolduraPet } from './PetFicha';
 import { itemDe } from './Vendas';
 import { moeda, Num, SelProfissional } from '../comum';
 import { lancarNoTicket, novoId } from '../regras';
+import { usePlanos } from '../usoPlano';
 import type { Atendimento, Operacao } from '../tipos';
 
 const TIPOS = ['Consulta', 'Retorno', 'Emergência', 'Cirurgia', 'Vacinação', 'Procedimento', 'Exame'];
@@ -32,6 +33,7 @@ export default function Atender({ petId, editarId, agendamentoId, tipo }: { petI
   });
   const pode = usePode();
   const vendas = useLista('vendas');
+  const { aplicar } = usePlanos();
   const cliente = useMapa('clientes').get(pet?.clienteId ?? '');
   const servicos = useLista('produtos').filter((p) => p.ativo && p.tipo === 'servico' && !p.sessoesPacote).sort((a, b) => a.nome.localeCompare(b.nome));
   /** serviço cobrado: o que tem o mesmo nome do tipo, até a pessoa escolher outro */
@@ -47,7 +49,7 @@ export default function Atender({ petId, editarId, agendamentoId, tipo }: { petI
     if (f.peso && f.peso !== pet.pesos[pet.pesos.length - 1]?.kg) ops.push({ colecao: 'pets', dados: { ...pet, pesos: [...pet.pesos, { id: novoId(), data: f.data, kg: f.peso }] } });
     if (agendamento && agendamento.status !== 'concluido') ops.push({ colecao: 'agendamentos', dados: { ...agendamento, status: 'concluido' } });
     if (f.retornoEm && f.retornoEm !== existente?.retornoEm) ops.push({ colecao: 'agendamentos', dados: { id: `ret-${f.id}`, clienteId: pet.clienteId, petId, tipo: 'retorno', inicio: new Date(`${f.retornoEm}T${String(g.horaAbre).padStart(2, '0')}:00`).toISOString(), duracaoMin: g.duracaoPadraoMin, profissional: f.veterinario, status: 'agendado', obs: 'Retorno criado pelo atendimento: confirmar o horário', criadoEm: new Date().toISOString() } });
-    if (servico) ops.push({ colecao: 'vendas', dados: lancarNoTicket(vendas, cliente!, petId, [itemDe(servico, { origem: `at:${f.id}`, profissional: f.veterinario })], db.usuarioAtual || f.veterinario, new Date().toISOString()) });
+    if (servico) ops.push({ colecao: 'vendas', dados: aplicar(lancarNoTicket(vendas, cliente!, petId, [itemDe(servico, { origem: `at:${f.id}`, profissional: f.veterinario })], db.usuarioAtual || f.veterinario, new Date().toISOString())) });
     gravar(ops);
     toast(servico ? `Atendimento salvo e ${servico.nome} lançado no ticket` : 'Atendimento salvo');
     ir(`/pet/${pet.id}/${depois === 'venda' ? 'ticket' : depois === 'receita' ? 'receituario' : f.tipo === 'Cirurgia' ? 'cirurgias' : 'consultas'}`);

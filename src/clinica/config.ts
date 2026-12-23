@@ -9,7 +9,7 @@ export const GESTAO_PADRAO: ConfigGestao = {
   horaAbre: 8,
   horaFecha: 18,
   taxas: { debito: 0, credito: 0, creditoParcelado: 0, pix: 0 },
-  categoriasProduto: ['Medicamentos', 'Vacinas', 'Antiparasitários', 'Rações', 'Petiscos', 'Higiene', 'Acessórios', 'Material hospitalar', 'Consultas', 'Cirurgias', 'Exames', 'Internação', 'Banho e tosa', 'Outros'],
+  categoriasProduto: ['Medicamentos', 'Vacinas', 'Antiparasitários', 'Rações', 'Petiscos', 'Higiene', 'Acessórios', 'Material hospitalar', 'Consultas', 'Cirurgias', 'Exames', 'Internação', 'Banho e tosa', 'Taxi Dog', 'Outros'],
   categoriasDespesa: ['Fornecedores', 'Aluguel', 'Energia', 'Água', 'Internet e telefone', 'Salários', 'Encargos e impostos', 'Comissões', 'Equipamentos', 'Manutenção', 'Marketing', 'Outros'],
   mensagens: {
     retorno: 'Olá, {tutor}! Aqui é da {clinica} 🐾\nO retorno de *{item}* do(a) *{pet}* é em *{data}*.\nVamos agendar?',
@@ -17,6 +17,7 @@ export const GESTAO_PADRAO: ConfigGestao = {
     agenda: 'Olá, {tutor}! Confirmando o horário do(a) *{pet}* na {clinica}: *{data}* às *{hora}* ({item}).\nPodemos confirmar?',
     aniversario: 'Olá, {tutor}! Hoje é um dia especial: aniversário do(a) *{pet}*! 🎂🐾\nA equipe da {clinica} deseja muita saúde e carinho.',
     cobranca: 'Olá, {tutor}! Aqui é da {clinica}. Consta em aberto o valor de *{valor}* com vencimento em *{data}*. Podemos ajudar com o pagamento?',
+    taxi: 'Olá, {tutor}! O Taxi Dog da {clinica} está a caminho para {item} o(a) *{pet}*. 🚗🐾',
   },
   bloqueios: [],
   termos: [

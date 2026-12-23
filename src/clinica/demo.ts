@@ -1,10 +1,11 @@
 /** Dados fictícios da demonstração, coerentes com os pacientes internados de exemplo */
 import { finalizarVenda, dia, registrarCompra, somaDias, parcelar, totalVenda } from './regras';
 import { adivinharRetorno } from './importar';
+import { gerarMensalidades, salvarPlano } from './planos';
 import { itemDe } from './telas/Vendas';
 import { EXEMPLO } from '../store';
 import type { Banco } from './banco';
-import type { Agendamento, Cliente, EspeciePet, FormaPagamento, Movimento, Pet, Produto, TipoAgenda, Venda } from './tipos';
+import type { Agendamento, Assinatura, Cliente, EspeciePet, FormaPagamento, Movimento, Pet, Produto, TipoAgenda, Venda } from './tipos';
 
 const VET = EXEMPLO;
 
@@ -34,7 +35,7 @@ export function carregarDemo(banco: Banco) {
   const produtos = [
     prod('v10', 'Vacina V10', 'Vacinas', 38, 110, 5, { fiscal: { ncm: '30024290' } }), prod('raiva', 'Vacina Antirrábica', 'Vacinas', 18, 70, 5, { fiscal: { ncm: '30024290' } }), prod('nexgard', 'NexGard 10 a 25 kg', 'Antiparasitários', 58, 95, 4), prod('bravecto', 'Bravecto 20 a 40 kg', 'Antiparasitários', 165, 255, 3), prod('drontal', 'Drontal Plus', 'Antiparasitários', 24, 42, 5),
     prod('racao', 'Ração Premium Adulto 15 kg', 'Rações', 135, 199, 3, { recorrenciaDias: 45, tipoRetorno: 'racao', grupoRetorno: 'Ração' }), prod('dipirona', 'Dipirona injetável', 'Medicamentos', 0.4, 2.5, 50, { unidade: 'ML' }), prod('shampoo', 'Shampoo dermatológico', 'Higiene', 32, 64, 2),
-    serv('consulta', 'Consulta', 'Consultas', 150, { comissaoPct: 30 }), serv('diaria', 'Diária de internação', 'Internação', 180), serv('hemograma', 'Hemograma completo', 'Exames', 70), serv('banho', 'Banho e tosa', 'Banho e tosa', 80), serv('pacote', 'Pacote 4 banhos', 'Banho e tosa', 280, { sessoesPacote: 4 }),
+    serv('consulta', 'Consulta', 'Consultas', 150, { comissaoPct: 30 }), serv('diaria', 'Diária de internação', 'Internação', 180), serv('hemograma', 'Hemograma completo', 'Exames', 70), serv('banho', 'Banho e tosa', 'Banho e tosa', 80), serv('pacote', 'Pacote 4 banhos', 'Banho e tosa', 280, { sessoesPacote: 4 }), serv('taxi', 'Taxi Dog', 'Taxi Dog', 25),
   ];
   const mapa = new Map(produtos.map((p) => [p.id, p]));
   banco.gravar([...clientes.map((dados) => ({ colecao: 'clientes' as const, dados })), ...pets.map((dados) => ({ colecao: 'pets' as const, dados })), ...produtos.map((dados) => ({ colecao: 'produtos' as const, dados }))]);
@@ -89,5 +90,24 @@ export function carregarDemo(banco: Banco) {
     { colecao: 'preventivos', dados: { id: 'demo-pr-1', clienteId: 'demo-c-marcos', petId: 'demo-p-rex', tipo: 'vacina', grupo: 'Múltipla canina (V8/V10)', nome: 'Vacina V10', data: ha(410), proximaEm: ha(45), aplicadoPor: VET } },
     { colecao: 'preventivos', dados: { id: 'demo-pr-2', clienteId: 'demo-c-claudia', petId: 'demo-p-pipoca', tipo: 'vacina', grupo: 'Antirrábica', nome: 'Vacina Antirrábica', data: ha(358), proximaEm: somaDias(hoje, 7), aplicadoPor: VET } },
     { colecao: 'preventivos', dados: { id: 'demo-pr-3', clienteId: 'demo-c-rafael', petId: 'demo-p-luna', tipo: 'vermifugo', grupo: 'Vermífugo', nome: 'Milbemax gatos', data: ha(90), proximaEm: hoje } },
+  ]);
+
+  // plano de saúde com dois assinantes (um em dia, outro atrasado) e o Taxi Dog do banho de hoje
+  const plano = { id: 'demo-plano', nome: 'Plano Essencial', valor: 59.9, toleranciaDias: 3, ativo: true, criadoEm: iso(ha(200)), coberturas: [
+    { id: 'demo-cob-1', alvo: 'p:demo-i-consulta', descontoPct: 100, limite: 4, periodo: 'ano' as const }, { id: 'demo-cob-2', alvo: 'c:Vacinas', descontoPct: 50, periodo: 'ano' as const, carenciaDias: 30 }, { id: 'demo-cob-3', alvo: 'g:petshop', descontoPct: 10, periodo: 'mes' as const },
+  ] };
+  const adesao = (id: string, dono: string, animal: string, desde: number): Assinatura => ({ id: `demo-as-${id}`, planoId: plano.id, clienteId: `demo-c-${dono}`, petId: `demo-p-${animal}`, valor: plano.valor, inicio: ha(desde), primeiroVencimento: ha(desde), status: 'ativa', criadoEm: iso(ha(desde)) });
+  const adesoes = [adesao('1', 'mariana', 'thor', 70), adesao('2', 'helena', 'amora', 39)];
+  banco.gravar([...salvarPlano(plano, undefined, [], false, iso(ha(200))), ...adesoes.map((dados) => ({ colecao: 'assinaturas' as const, dados }))]);
+  const mensalidades = gerarMensalidades(adesoes, { planos: banco.mapa('planos'), clientes: banco.mapa('clientes'), pets: banco.mapa('pets'), vendas: banco.mapa('vendas') }, new Date().toISOString());
+  banco.gravar(mensalidades.map((o) => {
+    if (o.colecao !== 'vendas') return o;
+    const [p] = o.dados.pagamentos;
+    if (p.vencimento! > hoje || (o.dados.assinaturaId === 'demo-as-2' && p.vencimento! > ha(20))) return o;
+    return { ...o, dados: { ...o.dados, quitadaEm: iso(p.vencimento!), pagamentos: [{ ...p, forma: 'pix' as const, recebido: true, recebidoEm: iso(p.vencimento!), recebidoPor: 'Recepção', vencimento: undefined }] } };
+  }));
+  banco.gravar([
+    { colecao: 'transportes', dados: { id: 'demo-t-1', clienteId: 'demo-c-mariana', petId: 'demo-p-thor', data: hoje, tipo: 'ida_volta', horaBusca: '14:20', horaEntrega: '16:00', endereco: 'Rua das Mangueiras, 120 - Centro - Porto Nacional', valor: 25, status: 'agendado', agendamentoId: 'demo-a-4', criadoEm: iso(ha(2)) } },
+    { colecao: 'transportes', dados: { id: 'demo-t-2', clienteId: 'demo-c-paulo', petId: 'demo-p-fred', data: hoje, tipo: 'buscar', horaBusca: '09:20', endereco: 'Av. Beira Rio, 45 - Jardim Brasília - Porto Nacional', valor: 25, status: 'concluido', agendamentoId: 'demo-a-2', criadoEm: iso(ha(2)) } },
   ]);
 }

@@ -101,6 +101,21 @@ describe('banco offline', () => {
     expect(a.erro).toHaveBeenCalledWith('sem permissão');
     expect(a.b.pendentes).toBe(0);
   });
+  it('mensalidade lançada em dois aparelhos não desfaz o pagamento do primeiro', async () => {
+    const mens = (recebido: boolean) => ({ colecao: 'vendas', dados: { id: 'mens-a-2026-01', status: 'finalizada', itens: [], criadoEm: String(Math.random()), pagamentos: [{ id: 'p', valor: 50, recebido }] } }) as unknown as Operacao;
+    const n = new Nuvem(), a = await aparelho(n), b = await aparelho(n);
+    b.estado.online = false;
+    b.b.gravar([mens(false)]);
+    a.b.gravar([mens(false)]);
+    await espera();
+    a.b.gravar([mens(true)]);
+    await espera();
+    b.estado.online = true;
+    await b.b.sincronizar();
+    await a.b.sincronizar();
+    for (const x of [a, b]) expect(x.b.mapa('vendas').get('mens-a-2026-01')!.pagamentos[0].recebido).toBe(true);
+    expect(b.b.pendentes).toBe(0);
+  });
   it('exclusão chega nos outros aparelhos', async () => {
     const n = new Nuvem(), a = await aparelho(n);
     a.b.gravar([cli({})]);

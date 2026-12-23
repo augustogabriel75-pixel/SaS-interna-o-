@@ -245,7 +245,7 @@ end $$;
 -- ════════════════════════════════════════════════════════════════════
 create table if not exists public.registros (
   colecao text not null check (colecao in ('clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos',
-    'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'fornecedores', 'compras', 'lancamentos', 'notas')),
+    'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas')),
   id text not null,
   dados jsonb not null,
   versao int not null default 1,
@@ -255,6 +255,10 @@ create table if not exists public.registros (
   atualizado_por uuid,
   primary key (colecao, id)
 );
+-- bancos criados antes dos planos de saúde e do Taxi Dog aceitam as coleções novas
+alter table public.registros drop constraint if exists registros_colecao_check;
+alter table public.registros add constraint registros_colecao_check check (colecao in ('clientes', 'pets', 'agendamentos', 'atendimentos', 'documentos', 'anexos', 'preventivos',
+  'produtos', 'movimentos', 'vendas', 'caixas', 'pacotes', 'planos', 'assinaturas', 'transportes', 'fornecedores', 'compras', 'lancamentos', 'notas'));
 create index if not exists registros_sync_idx on public.registros (atualizado_em);
 create index if not exists registros_notas_idx on public.registros ((dados ->> 'status')) where colecao = 'notas';
 create sequence if not exists public.venda_numero_seq;
@@ -339,7 +343,7 @@ begin
     where colecao = 'notas' and dados ->> 'vendaId' = new.id and dados ->> 'status' <> 'cancelada';
   end if;
   acao := case
-    when agora = 'finalizada' and antes is distinct from 'finalizada' then 'finalizou a venda'
+    when agora = 'finalizada' and antes is distinct from 'finalizada' and new.dados ->> 'assinaturaId' is null then 'finalizou a venda'
     when agora = 'cancelada' and antes is distinct from 'cancelada' then 'cancelou a venda'
     when tg_op = 'UPDATE' and new.excluido and not old.excluido then 'excluiu a comanda' end;
   if acao is not null then
@@ -361,19 +365,20 @@ begin
   end if;
   if p <> 'admin' then
     if col = 'lancamentos' then raise exception 'Só o administrador lança contas' using errcode = '42501'; end if;
+    if col = 'planos' then raise exception 'Só o administrador altera os planos de saúde' using errcode = '42501'; end if;
     if col = 'atendimentos' and p <> 'veterinario' then
       raise exception 'Só o médico-veterinário registra atendimento' using errcode = '42501';
     end if;
     if col = 'documentos' and p <> 'veterinario' and (novo ->> 'tipo' in ('receita', 'atestado') or antigo ->> 'tipo' in ('receita', 'atestado')) then
       raise exception 'Só o médico-veterinário emite receita e atestado' using errcode = '42501';
     end if;
-    if p = 'auxiliar' and col in ('vendas', 'caixas', 'produtos', 'compras', 'fornecedores', 'pacotes') then
+    if p = 'auxiliar' and col in ('vendas', 'caixas', 'produtos', 'compras', 'fornecedores', 'pacotes', 'assinaturas') then
       raise exception 'Seu nível de acesso não permite alterar vendas e estoque' using errcode = '42501';
     end if;
     if p = 'auxiliar' and col = 'movimentos' and novo ->> 'tipo' <> 'uso_interno' then
       raise exception 'Auxiliar só registra uso interno no estoque' using errcode = '42501';
     end if;
-    if apagar and col in ('clientes', 'pets', 'atendimentos', 'documentos', 'produtos', 'fornecedores', 'compras', 'caixas') then
+    if apagar and col in ('clientes', 'pets', 'atendimentos', 'documentos', 'produtos', 'fornecedores', 'compras', 'caixas', 'assinaturas') then
       raise exception 'Só o administrador exclui cadastros' using errcode = '42501';
     end if;
   end if;

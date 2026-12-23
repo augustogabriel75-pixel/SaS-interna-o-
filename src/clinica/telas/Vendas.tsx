@@ -10,6 +10,8 @@ import { imprimirDocumento, imprimirTermica, textoParaHtml } from '../../utils/i
 import type { Config } from '../../types';
 import { useDados, useGestao, useLista, useMapa } from '../dados';
 import { baixarCsv, BotaoZap, BuscaProduto, Cabecalho, FORMAS, mesAtual, Num, opcoes, SeletorCliente, SelProfissional, SITUACAO, STATUS_NOTA, useCaixaAberto, useLimite, useUsuario } from '../comum';
+import { usePlanos } from '../usoPlano';
+import { textoCobertura } from '../planos';
 import { cancelarVenda, comQuitacao, dia, finalizarVenda, fmtDia, moeda, novoId, parcelar, problemasVenda, quitada, r2, recebido, saldos, saldoVenda, situacaoVenda, soma, somaDias, somaMeses, subtotal, totalItem, totalVenda, type SituacaoVenda, grupoItem, GRUPOS_ITEM, type GrupoItem } from '../regras';
 import type { Cliente, ConfigGestao, FormaPagamento, ItemVenda, Nota, Pagamento, Pet, Produto, Venda } from '../tipos';
 
@@ -30,7 +32,7 @@ export function TabelaTickets({ vendas, semCliente }: { vendas: Venda[]; semClie
         <tr key={v.id}>
           <td><a href={`#/venda/${v.id}`}>{v.numero ?? '…'}</a></td>
           {!semCliente && <td>{v.clienteId ? <a href={`#/cliente/${v.clienteId}`}>{v.clienteNome}</a> : <span className="muted">Venda rápida</span>}</td>}
-          <td>{v.petId && pets.get(v.petId) ? <a href={`#/pet/${v.petId}`}>{pets.get(v.petId)!.nome}</a> : '—'}{v.internacaoId && <small className="bloco muted">Internação</small>}</td>
+          <td>{v.petId && pets.get(v.petId) ? <a href={`#/pet/${v.petId}`}>{pets.get(v.petId)!.nome}</a> : '—'}{v.internacaoId && <small className="bloco muted">Internação</small>}{v.assinaturaId && <small className="bloco muted">Mensalidade do plano</small>}</td>
           <td>{fmtDia(v.data)}</td><td className="num">{moeda(r2(totalVenda(v) + desconto(v)))}</td><td className="num">{moeda(desconto(v))}</td><td className="num"><b>{moeda(totalVenda(v))}</b></td>
           <td><b className={`tk-status txt-${s.tom}`}>{s.r}</b></td>
           <td>{(notasPorVenda.get(v.id) ?? []).map((n) => <small key={n.id} className={`bloco txt-${STATUS_NOTA[n.status].tom}`}>{n.tipo === 'nfce' ? 'Produto' : 'Serviço'}: {STATUS_NOTA[n.status].r}</small>)}</td>
@@ -132,8 +134,10 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
   const [pagar, setPagar] = useState(!!receber && !!existente?.itens.length);
   const [enviado, setEnviado] = useState<'aberta' | 'orcamento' | null>(null);
   const gravado = useMapa('vendas').get(v.id);
-  const set = (x: Partial<Venda>) => { setSujo(true); setV((a) => ({ ...a, ...x })); };
-  const setItem = (iid: string, x: Partial<ItemVenda>) => { setSujo(true); setV((a) => ({ ...a, itens: a.itens.map((i) => (i.id === iid ? { ...i, ...x } : i)) })); };
+  const { x: ctxPlano, aplicar, situacao } = usePlanos();
+  // todo item, quantidade ou animal que muda recalcula o desconto do plano de saúde
+  const set = (x: Partial<Venda>) => { setSujo(true); setV((a) => aplicar({ ...a, ...x })); };
+  const setItem = (iid: string, x: Partial<ItemVenda>) => { setSujo(true); setV((a) => aplicar({ ...a, itens: a.itens.map((i) => (i.id === iid ? { ...i, ...x } : i)) })); };
   const cliente = clientes.get(v.clienteId ?? '');
   const pets = todosPets.filter((p) => p.clienteId === v.clienteId && !p.obitoEm);
 
@@ -146,7 +150,7 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
   }
 
   const addProduto = (p: Produto) => {
-    const igual = v.itens.find((i) => i.produtoId === p.id && !i.desconto && i.preco === p.preco && !i.profissional);
+    const igual = v.itens.find((i) => i.produtoId === p.id && (!i.desconto || i.plano) && i.preco === p.preco && !i.profissional);
     if (igual) setItem(igual.id, { qtd: igual.qtd + 1 });
     else set({ itens: [...v.itens, itemDe(p, p.comissaoPct ? { profissional: eu } : {})] });
   };
@@ -164,6 +168,7 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
     ir('/vendas');
   };
   const total = totalVenda(v);
+  const planoVencido = !v.planoLiberado ? [...new Set([v.petId, ...v.itens.map((i) => i.petId)])].map((p) => situacao(p)).find((s) => s?.bloqueio === 'vencido') : undefined;
 
   const numero = gravado?.numero ?? existente?.numero;
   const doc = { ...v, numero };
@@ -198,6 +203,7 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
       </div>
       <div className="campo"><span className="campo-rotulo titulo-busca">Buscar</span><BuscaProduto grupo={grupo} onEscolher={addProduto} placeholder="Digite para buscar" autoFocus={!existente} /></div>
       {lista && <ListaItens grupo={grupo} setGrupo={setGrupo} saldo={sal} noTicket={v.itens} onAdicionar={addProduto} onFechar={() => setLista(false)} />}
+      {planoVencido && <div className="alerta-box"><span>O <b>{planoVencido.plano.nome}</b> está com mensalidade vencida, por isso o desconto não entrou. <a href={`#/pet/${planoVencido.a.petId}/plano`}>Ver mensalidades</a> ou <button type="button" className="link" onClick={() => set({ planoLiberado: true })}>usar mesmo assim</button></span></div>}
       <div className="tabela-wrap"><table className="tabela tabela-itens"><thead><tr><th>Serviço / produto</th><th>Quantidade</th><th>Valor (R$)</th><th>Desconto (R$)</th><th className="num">Total</th><th>Gerenciar</th></tr></thead><tbody>
         {v.itens.map((i) => {
           const p = produtos.get(i.produtoId);
@@ -206,6 +212,8 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
             <tr key={i.id} className="item-venda">
               <td className="iv-nome"><b>{i.nome}</b>
                 {(falta || !!p?.recorrenciaDias) && <small className="bloco muted">{falta && <span className="txt-perigo">Estoque: {(sal.get(i.produtoId) ?? 0).toLocaleString('pt-BR')} </span>}{p?.recorrenciaDias ? `Avisa retorno em ${p.recorrenciaDias} dias` : ''}</small>}
+                {i.plano ? (() => { const s = situacao(i.petId ?? v.petId); const c = s?.plano.coberturas.find((y) => y.id === i.plano!.coberturaId); return <small className="bloco txt-ok" title={c && textoCobertura(c, ctxPlano.produtos)}>{i.plano!.nome}{i.plano!.qtd < i.qtd && `: ${i.plano!.qtd.toLocaleString('pt-BR')} de ${i.qtd.toLocaleString('pt-BR')} coberto(s)`} <button type="button" className="link" onClick={() => setItem(i.id, { plano: undefined, desconto: 0, semPlano: true })}>não usar</button></small>; })()
+                  : i.semPlano && <small className="bloco muted">Sem o plano <button type="button" className="link" onClick={() => setItem(i.id, { semPlano: undefined, desconto: 0 })}>usar o plano</button></small>}
                 {((pets.length > 1 && !(naFicha && petId)) || i.tipo === 'servico' || !!i.comissaoPct) && <div className="iv-extra">
                   {pets.length > 1 && !(naFicha && petId) && <select aria-label="Pet do item" value={i.petId ?? ''} onChange={(e) => setItem(i.id, { petId: e.target.value || undefined })}><option value="">{pets.find((x) => x.id === v.petId)?.nome ?? 'Qual animal?'}</option>{pets.filter((x) => x.id !== v.petId).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
                   {(i.tipo === 'servico' || !!i.comissaoPct) && <SelProfissional valor={i.profissional} onChange={(x) => setItem(i.id, { profissional: x })} vazio="Feito por" />}
@@ -213,7 +221,7 @@ export function Editor({ existente, clienteId, petId, naFicha, receber, orcament
               </td>
               <td data-r="Qtd"><Num valor={i.qtd} onChange={(n) => setItem(i.id, { qtd: n })} aria-label={`Quantidade de ${i.nome}`} /></td>
               <td data-r="Valor"><Num casas={2} valor={i.preco} onChange={(n) => setItem(i.id, { preco: n })} aria-label={`Preço de ${i.nome}`} /></td>
-              <td data-r="Desconto"><Num casas={2} valor={i.desconto} onChange={(n) => setItem(i.id, { desconto: n })} aria-label={`Desconto de ${i.nome}`} /></td>
+              <td data-r="Desconto"><Num casas={2} valor={i.desconto} onChange={(n) => setItem(i.id, { desconto: n, plano: undefined, semPlano: !!i.plano || i.semPlano })} aria-label={`Desconto de ${i.nome}`} /></td>
               <td className="num iv-total"><b>{moeda(totalItem(i))}</b></td>
               <td className="iv-tirar"><button className="btn-icone perigo" aria-label={`Remover ${i.nome}`} onClick={() => set({ itens: v.itens.filter((x) => x.id !== i.id) })}><Trash2 size={16} /></button></td>
             </tr>
@@ -383,7 +391,7 @@ function Fechada({ v }: { v: Venda }) {
         <div className="aba-conteudo">
           <section className="cartao"><h2 className="cartao-titulo">{cliente ? <a href={`#/cliente/${cliente.id}`}>{cliente.nome}</a> : v.clienteNome}{nomePet() && <> • <a href={`#/pet/${v.petId}`}>{nomePet()}</a></>}</h2>
             <div className="tabela-wrap"><table className="tabela tabela-compacta"><thead><tr><th>Item</th><th className="num">Qtd</th><th className="num">Preço</th><th className="num">Total</th></tr></thead><tbody>
-              {v.itens.map((i) => <tr key={i.id}><td>{i.nome}<small className="bloco muted">{[i.petId && nomePet(i.petId), i.profissional].filter(Boolean).join(' • ')}</small></td><td className="num">{i.qtd.toLocaleString('pt-BR')}</td><td className="num">{moeda(i.preco)}{i.desconto > 0 && <small className="bloco muted">− {moeda(i.desconto)}</small>}</td><td className="num">{moeda(totalItem(i))}</td></tr>)}
+              {v.itens.map((i) => <tr key={i.id}><td>{i.nome}<small className="bloco muted">{[i.petId && nomePet(i.petId), i.profissional].filter(Boolean).join(' • ')}</small></td><td className="num">{i.qtd.toLocaleString('pt-BR')}</td><td className="num">{moeda(i.preco)}{i.desconto > 0 && <small className="bloco muted">− {moeda(i.desconto)}{i.plano && ` (${i.plano.nome})`}</small>}</td><td className="num">{moeda(totalItem(i))}</td></tr>)}
               {v.desconto > 0 && <tr><td colSpan={3}>Desconto geral</td><td className="num">− {moeda(v.desconto)}</td></tr>}
               <tr><td colSpan={3}><b>Total</b></td><td className="num"><b>{moeda(totalVenda(v))}</b></td></tr>
             </tbody></table></div>

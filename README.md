@@ -19,6 +19,8 @@ Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, 
 | **Vacinas e retornos** | Vender ou aplicar vacina, vermífugo, carrapaticida, ração etc. já agenda o próximo aviso. Quando o pet renova, o aviso antigo some. |
 | **Clientes sumidos** | Quem não vem há 60, 90, 180 dias ou mais, com mensagem pronta no WhatsApp. |
 | **Tickets e caixa** | Ticket registrado na ficha do animal e recebido na recepção (Pendente / Pago), venda rápida de balcão, orçamento, pacotes, parcelas, fiado, abertura e fechamento de caixa. |
+| **Planos de saúde** | Planos da própria clínica com cobertura por item, categoria ou grupo, desconto, limite e carência. O desconto entra sozinho no ticket e as mensalidades são lançadas em Contas a receber. |
+| **Taxi Dog** | Viagens do dia com endereço no mapa, situação, aviso por WhatsApp, cobrança no ticket e roteiro para imprimir. Pode ser marcado junto com o horário na agenda. |
 | **Nota fiscal** | NFC-e dos produtos (e NFS-e dos serviços, opcional) emitida sozinha quando todos os pagamentos da venda são marcados como recebidos. Usa a [Focus NFe](https://focusnfe.com.br). |
 | **Estoque** | Lotes e validade, estoque mínimo, sugestão de compra, uso interno, entrada pelo XML do fornecedor. |
 | **Financeiro** | Resultado, contas a pagar e receber, fluxo de caixa, comissões, itens mais vendidos. |

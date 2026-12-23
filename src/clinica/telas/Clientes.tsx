@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { usePlanos } from '../usoPlano';
 import { CalendarPlus, Plus, Printer, Search, ShoppingCart, Trash2, UserPlus, Users } from 'lucide-react';
 import { usePode } from '../../auth';
 import { useStore } from '../../store';
@@ -90,7 +91,7 @@ export function Animais() {
 }
 
 const ABAS_CLIENTE = [['animais', 'Animais'], ['ticket', 'Registrar novo Ticket', 'vender'], ['financeiro', 'Financeiro', 'vender'], ['orcamento', 'Orçamento', 'vender'], ['agenda', 'Agendamentos e pacotes'], ['anotacoes', 'Anotações'], ['recibo', 'Recibo', 'vender'], ['cadastro', 'Cadastro']] as const;
-const ATALHOS_PET = ['consultas', 'vacinas', 'vermifugos', 'receituario', 'exames', 'cirurgias', 'internacao', 'documentos'];
+const ATALHOS_PET = ['consultas', 'vacinas', 'vermifugos', 'receituario', 'exames', 'cirurgias', 'internacao', 'plano', 'documentos'];
 
 export function ClienteFicha({ id, aba = 'animais' }: { id: string; aba?: string }) {
   const { gravar } = useDados();
@@ -103,6 +104,7 @@ export function ClienteFicha({ id, aba = 'animais' }: { id: string; aba?: string
   const todasVendas = useLista('vendas');
   const vendas = useMemo(() => todasVendas.filter((v) => v.clienteId === id).sort((a, b) => b.data.localeCompare(a.data)), [todasVendas, id]);
   const { visiveis, mais } = useLimite(vendas.filter((v) => v.status !== 'orcamento'), 30);
+  const { situacao } = usePlanos();
   const [novoPet, setNovoPet] = useState(false);
   const [editar, setEditar] = useState<Pet | null>(null);
   const [n, setN] = useState(0);
@@ -144,7 +146,7 @@ export function ClienteFicha({ id, aba = 'animais' }: { id: string; aba?: string
             <div className="cartao-animal-dados">
               <h3>{p.nome}</h3>
               <a className="btn btn-sucesso" href={`#/pet/${p.id}`}>INICIAR ATENDIMENTO</a>
-              {l('Carteirinha', p.codigoAntigo ?? 'Não informada')}{l('Nascimento', p.nascimento ? fmtDia(p.nascimento) : 'Não informado')}{l('Idade', idadeTexto(p.nascimento) || 'Não informada')}{l('Sexo', p.sexo === 'macho' ? 'Macho' : 'Fêmea')}{l('Espécie', ESPECIES[p.especie])}{l('Raça', p.raca || 'Não informada')}{l('Pelagem', p.pelagem || 'Não informada')}{l('Peso', peso ? `${peso.kg.toLocaleString('pt-BR')} kg` : 'Não informado')}{l('Castrado', p.castrado ? 'Sim' : 'Não')}{l('Óbito', p.obitoEm ? fmtDia(p.obitoEm) : 'Não')}{l('Chip', p.microchip || 'Não informado')}
+              {l('Carteirinha', p.codigoAntigo ?? 'Não informada')}{l('Nascimento', p.nascimento ? fmtDia(p.nascimento) : 'Não informado')}{l('Idade', idadeTexto(p.nascimento) || 'Não informada')}{l('Sexo', p.sexo === 'macho' ? 'Macho' : 'Fêmea')}{l('Espécie', ESPECIES[p.especie])}{l('Raça', p.raca || 'Não informada')}{l('Pelagem', p.pelagem || 'Não informada')}{l('Peso', peso ? `${peso.kg.toLocaleString('pt-BR')} kg` : 'Não informado')}{l('Castrado', p.castrado ? 'Sim' : 'Não')}{l('Óbito', p.obitoEm ? fmtDia(p.obitoEm) : 'Não')}{l('Chip', p.microchip || 'Não informado')}{l('Plano de saúde', situacao(p.id)?.plano.nome ?? 'Não tem')}
               <button className="btn btn-primario btn-sm" onClick={() => setEditar(p)}>Editar Dados</button>
             </div>
             <div className="atalhos-animal">{pode.vender && !p.obitoEm && <a href={`#/pet/${p.id}/ticket`}><ShoppingCart size={15} /> Registrar Ticket</a>}{SECOES.filter(([k]) => ATALHOS_PET.includes(k)).map(([k, r, I]) => <a key={k} href={`#/pet/${p.id}/${k}`}><I size={15} /> {r}</a>)}</div>

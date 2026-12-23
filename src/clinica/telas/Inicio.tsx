@@ -11,6 +11,8 @@ import { agrupar, clientesQueMaisGastaram, clientesSumidos, contasReceber, dia, 
 import { useFontes, useRetornos } from './Relacionamento';
 import { TabelaTickets } from './Vendas';
 import { FILTRO_VAZIO } from './Clientes';
+import { horaTransporte } from '../planos';
+import { STATUS_TAXI, TIPOS_TAXI } from './TaxiDog';
 
 const vencimentoDe = (x: ReturnType<typeof contasReceber>[number], hoje: string) => x.pagamento.vencimento ?? hoje;
 
@@ -50,7 +52,7 @@ export function useAvisos(): { texto: string; rota: string; Icone: LucideIcon; t
   ].filter((x) => !!x);
 }
 
-type Painel = 'ultimos' | 'pendentes' | 'pacotes' | 'estoque' | 'validade' | 'gastaram' | 'retornos' | 'sumidos' | 'cadastrados' | 'internados';
+type Painel = 'ultimos' | 'pendentes' | 'pacotes' | 'estoque' | 'validade' | 'gastaram' | 'retornos' | 'sumidos' | 'cadastrados' | 'internados' | 'taxi' | 'mensalidades';
 
 export default function Inicio() {
   const { db, agora } = useStore();
@@ -76,12 +78,14 @@ export default function Inicio() {
   const sumidos = useMemo(() => clientesSumidos(listaClientes, listaPets, fontes, g.diasSumido, hoje), [listaClientes, listaPets, fontes, g.diasSumido, hoje]);
   const vencendo = useMemo(() => lotesVencendo(movimentos, hoje, g.diasAvisoValidade), [movimentos, hoje, g.diasAvisoValidade]);
   const gastaram = useMemo(() => { const m = mesAtual(hoje); return clientesQueMaisGastaram(vendas, m.de, m.ate); }, [vendas, hoje]);
+  const taxi = useLista('transportes').filter((t) => t.data === hoje && t.status !== 'cancelado').sort((a, b) => horaTransporte(a).localeCompare(horaTransporte(b)));
+  const mensalidades = contasReceber(vendas).filter((x) => x.venda.assinaturaId && vencimentoDe(x, hoje) < hoje);
   const internados = db.pacientes.filter((p) => p.status === 'internado');
   const ultimosClientes = useMemo(() => [...listaClientes].sort((a, b) => (b.criadoEm ?? '').localeCompare(a.criadoEm ?? '')).slice(0, 10), [listaClientes]);
   const petsDe = useMemo(() => agrupar(listaPets, (p) => p.clienteId), [listaPets]);
   const abertos = vendas.filter((v) => v.status === 'aberta').sort((a, b) => b.data.localeCompare(a.data));
   const receber = contasReceber(vendas);
-  const ultimosTickets = useMemo(() => vendas.filter((v) => v.status !== 'orcamento').sort((a, b) => b.data.localeCompare(a.data)).slice(0, 10), [vendas]);
+  const ultimosTickets = useMemo(() => vendas.filter((v) => v.status !== 'orcamento' && !v.assinaturaId).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 10), [vendas]);
 
   const recebidos = soma(pagamentosDe(vendas).filter((x) => x.pagamento.recebido && x.pagamento.recebidoEm && dia(x.pagamento.recebidoEm) === hoje).map((x) => x.pagamento.valor));
   const mov = (t: 'sangria' | 'suprimento') => soma((caixa?.movimentos ?? []).filter((m) => m.tipo === t && dia(m.data) === hoje).map((m) => m.valor));
@@ -105,6 +109,7 @@ export default function Inicio() {
     ['ultimos', 'Últimos Tickets', undefined, pode.vender], ['pendentes', 'Próximos Tickets a receber (pendentes)', abertos.length + receber.length, pode.vender], ['pacotes', 'Pacotes de Banho e Tosa em andamento', pacotes.length, true],
     ['estoque', 'Estoque abaixo ou igual ao valor mínimo', baixos.length, true], ['validade', 'Produtos com lotes próximos do vencimento/vencidos', vencendo.length, true], ['gastaram', 'Clientes que mais gastaram esse mês', undefined, pode.gerir],
     ['retornos', 'Vacinas e retornos para avisar', avisar.length, true], ['sumidos', `Clientes sumidos há mais de ${g.diasSumido} dias`, sumidos.length, true], ['cadastrados', 'Últimos clientes cadastrados', undefined, true], ['internados', 'Animais internados', internados.length, true],
+    ['taxi', 'Taxi Dog para hoje', taxi.filter((t) => t.status !== 'concluido').length, true], ['mensalidades', 'Mensalidades do Plano de Saúde vencidas', mensalidades.length, pode.vender],
   ];
   const lista = itens.filter(([, , , ok]) => ok);
   const ativo = ver ?? lista[0][0];
@@ -123,6 +128,8 @@ export default function Inicio() {
     retornos: () => tabela(['Data', 'Animal', 'Cliente', 'Vacina / produto', 'Tipo'], avisar.slice(0, 15).map((r) => [<b className={r.dias < 0 ? 'txt-perigo' : ''}>{fmtDia(r.prev.proximaEm)}</b>, <a href={`#/pet/${r.pet.id}/${r.prev.tipo === 'vacina' ? 'vacinas' : 'vermifugos'}`}>{r.pet.nome}</a>, linkCliente(r.cliente.id, r.cliente.nome), r.prev.nome, TIPOS_RETORNO[r.prev.tipo]]), 'Ninguém para avisar agora', mais('retornos', 'Abrir e avisar por WhatsApp')),
     sumidos: () => tabela(['Cliente', 'Animais', 'Última visita'], sumidos.slice(0, 15).map((x) => [linkCliente(x.cliente.id, x.cliente.nome), x.pets.map((p) => p.nome).join(', ') || '—', x.ultima ? fmtDia(x.ultima) : 'Sem registro']), 'Nenhum cliente sumido', mais('sumidos', 'Abrir e chamar por WhatsApp')),
     cadastrados: () => tabela(['Data', 'Cliente', 'Animais'], ultimosClientes.map((c) => [fmtDia(c.criadoEm), linkCliente(c.id, c.nome), (petsDe.get(c.id) ?? []).map((p) => p.nome).join(', ') || '—']), 'Nenhum cliente cadastrado'),
+    taxi: () => tabela(['Hora', 'Animal', 'Cliente', 'Viagem', 'Situação'], taxi.map((t) => [<b>{horaTransporte(t) || '—'}</b>, pets.get(t.petId ?? '')?.nome ?? '—', linkCliente(t.clienteId, clientes.get(t.clienteId)?.nome ?? '—'), TIPOS_TAXI[t.tipo], <Badge tom={STATUS_TAXI[t.status].tom}>{STATUS_TAXI[t.status].r}</Badge>]), 'Nenhuma viagem para hoje', mais('taxidog', 'Abrir o Taxi Dog')),
+    mensalidades: () => tabela(['Vencimento', 'Cliente', 'Animal', 'Valor'], mensalidades.slice(0, 15).map((x) => [<span className="txt-perigo">{fmtDia(vencimentoDe(x, hoje))}</span>, linkCliente(x.venda.clienteId!, x.venda.clienteNome), <a href={`#/pet/${x.venda.petId}/plano`}>{pets.get(x.venda.petId ?? '')?.nome ?? '—'}</a>, moeda(x.pagamento.valor)]), 'Nenhuma mensalidade vencida', mais('planos/mensalidades', 'Ver todas as mensalidades')),
     internados: () => tabela(['Animal', 'Entrada', 'Motivo'], internados.map((p) => [<a href={`#/paciente/${p.id}`}>{p.nome}</a>, fmtDia(p.dataEntrada), p.diagnosticos.join(', ') || p.queixa]), 'Nenhum animal internado', mais('painel', 'Abrir a área de internação')),
   };
 

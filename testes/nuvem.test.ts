@@ -92,6 +92,13 @@ describe.skipIf(!url || !anon || !servico)('banco na nuvem', () => {
     expect(await erro('recepcao', op('documentos', novo({ tipo: 'receita' })))).toMatch(/receita/);
     expect(await erro('recepcao', op('documentos', novo({ tipo: 'termo' })))).toBeNull();
     expect(await erro('admin', op('notas', novo()))).toMatch(/servidor/);
+    expect(await erro('admin', op('planos', novo()))).toBeNull();
+    expect(await erro('recepcao', op('planos', novo()))).toMatch(/planos/);
+    const adesao = novo();
+    expect(await erro('auxiliar', op('assinaturas', adesao))).toMatch(/não permite/);
+    expect(await erro('recepcao', op('assinaturas', adesao))).toBeNull();
+    expect(await erro('recepcao', op('assinaturas', adesao, 1, true))).toMatch(/exclui/);
+    expect(await erro('auxiliar', op('transportes', novo()))).toBeNull();
     const c = novo();
     await gravar(u.recepcao, op('clientes', c));
     expect(await erro('recepcao', op('clientes', c, 1, true))).toMatch(/exclui/);
