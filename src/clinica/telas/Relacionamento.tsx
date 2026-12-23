@@ -72,7 +72,7 @@ export function Retornos() {
         <div className="cartao lista-simples">{visiveis.map((r) => { const ag = futuros.get(r.pet.id); return (
           <div key={r.prev.id} className="item-simples item-retorno">
             <IconePet especie={r.pet.especie} />
-            <span className="flex1"><b><a href={`#/pet/${r.pet.id}/vacinas`}>{r.pet.nome}</a></b> • {r.prev.nome}<small className="bloco muted"><a href={`#/cliente/${r.cliente.id}`}>{r.cliente.nome}</a> {r.cliente.telefone} • última em {fmtDia(r.prev.data)}</small></span>
+            <span className="flex1"><b><a href={`#/pet/${r.pet.id}/${r.prev.tipo === 'vacina' ? 'vacinas' : 'vermifugos'}`}>{r.pet.nome}</a></b> • {r.prev.nome}<small className="bloco muted"><a href={`#/cliente/${r.cliente.id}`}>{r.cliente.nome}</a> {r.cliente.telefone} • última em {fmtDia(r.prev.data)}</small></span>
             <span className="chips"><Badge tom={r.dias < 0 ? 'perigo' : r.dias <= 7 ? 'alerta' : 'neutro'}>{r.dias < 0 ? `Vencido há ${-r.dias} d` : r.dias === 0 ? 'Hoje' : `Em ${r.dias} d`} ({fmtDia(r.prev.proximaEm)})</Badge><Avisado em={r.ultimoContato} />{ag && <Badge tom="ok">Horário em {fmtDia(ag)}</Badge>}</span>
             <span className="acoes-linha">
               <BotaoZap telefone={r.cliente.telefone} bloqueado={r.cliente.naoContatar} onEnviar={() => avisar(r)} texto={preencher(g.mensagens.retorno, { tutor: primeiro(r.cliente.nome), pet: r.pet.nome, item: r.prev.nome, data: fmtDia(r.prev.proximaEm), clinica: db.config.clinica })} />

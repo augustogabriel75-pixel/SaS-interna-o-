@@ -92,7 +92,7 @@ export interface Atendimento {
   agendamentoId?: string;
 }
 
-export type TipoDocumento = 'receita' | 'atestado' | 'termo' | 'exame' | 'outro';
+export type TipoDocumento = 'receita' | 'atestado' | 'termo' | 'exame' | 'anotacao' | 'outro';
 export interface Documento {
   id: string;
   clienteId: string;
@@ -231,7 +231,7 @@ export interface ItemVenda {
   petId?: string;
   profissional?: string;
   comissaoPct?: number;
-  /** de onde veio na conta da internação: diaria ou rx:<id da prescrição> */
+  /** de onde veio: diaria ou rx:<prescrição> na internação; at:<atendimento> ou prev:<aplicação> na ficha */
   origem?: string;
 }
 

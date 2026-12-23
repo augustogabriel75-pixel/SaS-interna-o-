@@ -2,10 +2,10 @@
 
 ## Já usa a versão de internação? Atualize nesta ordem
 
-1. **Baixe um backup** no Painel administrativo.
+1. **Baixe um backup** no Painel administrativo (na versão nova: **Configurações** → **Usuários e acessos**).
 2. **Primeiro o banco**: Supabase → **SQL Editor** → **New query** → cole todo o [`supabase/schema.sql`](supabase/schema.sql) → **Run**. Pode rodar de novo sem perder nada: as internações e os usuários continuam.
 3. **Depois o site**: publique a versão nova (junte a branch nova à branch que o Netlify publica, ou troque a *Production branch* no Netlify).
-4. Em **Importar dados**, clique em **Criar cadastro a partir das internações** para aproveitar tutores e pacientes que já estão no sistema.
+4. Em **Cadastros** → **Importar do sistema antigo**, clique em **Criar cadastro a partir das internações** para aproveitar tutores e pacientes que já estão no sistema.
 5. Siga a etapa 7 (trazer os dados do sistema antigo) e a etapa 8 (nota fiscal).
 
 ---
@@ -60,15 +60,15 @@ Leva uns 20 minutos. Use o e-mail da VetClin em tudo.
 
 1. Abra o endereço do site. Vai aparecer **Primeiro acesso**: crie a conta do **administrador** (seu nome, e-mail da VetClin e uma senha).
    Só a primeira conta vira administradora automaticamente.
-2. No menu, abra **Painel administrativo** → **Novo usuário** e cadastre cada profissional:
+2. No menu do topo, abra **Configurações** → **Usuários e acessos** → **Novo usuário** e cadastre cada profissional:
    - **Administrador**: tudo, inclusive usuários e configurações.
    - **Médico-veterinário**: interna, prescreve, ajusta soro, boletim e alta. Informe o **CRMV** (sai na assinatura dos documentos).
    - **Auxiliar / Enfermagem**: vê os pacientes, checa medicações e registra monitoramento e anotações. **Não** interna, não prescreve, não mexe no soro, não emite boletim nem dá alta.
    - **Recepção / Caixa**: clientes, agenda, vendas, caixa, estoque e notas. Não vê o financeiro nem altera a internação.
 3. Passe para cada pessoa o endereço do site, o e-mail e a senha provisória. Ela pode trocar a senha em “Esqueci minha senha”.
-4. Em **Configurações**, confira nome, endereço e telefone da clínica e as alas/boxes.
+4. Em **Configurações** → **Clínica, notas e mensagens**, confira nome, endereço e telefone. As alas e os boxes ficam em **Internação** → **Configurações**.
 
-Para tirar o acesso de alguém: Painel administrativo → **Bloquear**. O histórico do que a pessoa fez continua salvo.
+Para tirar o acesso de alguém: **Configurações** → **Usuários e acessos** → **Bloquear**. O histórico do que a pessoa fez continua salvo.
 
 ## 4. Instalar como aplicativo (celular e computador)
 
@@ -82,7 +82,7 @@ Fica com o ícone da VetClin e abre em tela cheia, como um aplicativo.
 
 - Cada aparelho precisa ter **entrado com internet pelo menos uma vez**.
 - Sem internet, o sistema continua abrindo e funcionando: checar medicação, registrar monitoramento, prescrever etc.
-  O rodapé do menu mostra **“Sem internet • N pendente(s)”**.
+  O sistema mostra **“Sem internet”** (na clínica, no alto à direita; na internação, no rodapé do menu).
 - Tudo fica guardado no aparelho e é **enviado sozinho quando a internet volta**.
 - Se duas pessoas mexerem no mesmo paciente ao mesmo tempo, o sistema junta as duas coisas (por exemplo: uma checou a medicação e a outra registrou a temperatura — ficam as duas). Só se as duas mudarem **exatamente o mesmo campo** vale a última enviada.
 - Precisam de internet: login no primeiro acesso do aparelho, cadastro de usuários, histórico de atividades e envio de boletim pelo WhatsApp.
@@ -90,7 +90,7 @@ Fica com o ícone da VetClin e abre em tela cheia, como um aplicativo.
 ## 6. Cuidados com o plano gratuito
 
 - O Supabase gratuito **pausa o projeto depois de 7 dias sem nenhum uso**. Com a clínica usando todo dia isso não acontece; se pausar, é só entrar no supabase.com e clicar em *Restore*.
-- O plano gratuito **não guarda cópias automáticas**. Uma vez por semana: Painel administrativo → **Sincronização e backup** → **Baixar backup** e guarde o arquivo (Google Drive, pendrive).
+- O plano gratuito **não guarda cópias automáticas**. Uma vez por semana: **Configurações** → **Usuários e acessos** → **Sincronização e backup** → **Baixar backup** e guarde o arquivo (Google Drive, pendrive).
 - Limites do plano gratuito (500 MB de banco, 50 mil usuários) atendem a clínica por bastante tempo. O que mais ocupa espaço são os arquivos anexados (exames, fotos), com 1 GB no plano gratuito.
 - Quando a clínica crescer ou quiser backup automático diário, o plano **Pro** do Supabase resolve sem mudar nada no sistema.
 
@@ -99,7 +99,7 @@ Fica com o ícone da VetClin e abre em tela cheia, como um aplicativo.
 ## 7. Trazer os dados do sistema antigo
 
 1. No sistema antigo, exporte as listas de **clientes**, **animais**, **produtos** e **vacinas** em Excel ou CSV. Se não achar o botão, peça ao suporte: os dados são da clínica.
-2. No VetClin, abra **Importar dados** e envie um arquivo por vez, começando pelos clientes. Também dá para copiar as linhas no Excel e colar. Arquivo `.xlsx`: abra no Excel e salve como CSV, ou copie e cole.
+2. No VetClin, abra **Cadastros** → **Importar do sistema antigo** e envie um arquivo por vez, começando pelos clientes. Também dá para copiar as linhas no Excel e colar. Arquivo `.xlsx`: abra no Excel e salve como CSV, ou copie e cole.
 3. Confira as colunas na prévia e confirme. Repetir a importação não duplica.
 4. Inclua a coluna **última visita** se o sistema antigo tiver: é ela que faz o filtro de clientes sumidos funcionar desde o primeiro dia.
 5. Use os dois sistemas juntos por 2 a 4 semanas antes de cancelar o antigo.
@@ -119,7 +119,7 @@ A nota é enviada à SEFAZ pela **Focus NFe**, um serviço pago à parte (consul
    | `FOCUS_TOKEN_PRODUCAO` | token de produção da Focus |
 
    Marque como secretas e faça um novo deploy.
-4. No VetClin → **Configurações** → **Nota fiscal**: ligue, preencha o CNPJ, deixe o ambiente em **Homologação (teste)** e clique em **Conferir ligação**.
+4. No VetClin → **Configurações** → **Clínica, notas e mensagens** → **Nota fiscal**: ligue, preencha o CNPJ, deixe o ambiente em **Homologação (teste)** e clique em **Conferir ligação**.
 5. Preencha o **NCM** dos produtos em Estoque. Sem ele a nota fica com erro e o sistema avisa qual produto falta.
 6. Faça algumas vendas de teste e mostre as notas ao contador. Só depois troque para **Produção**.
 

@@ -37,3 +37,18 @@ ${corpoHtml}
 </body></html>`);
   w.document.close();
 }
+
+/** Cupom estreito para impressora térmica de 80 mm */
+export function imprimirTermica(titulo: string, corpoHtml: string, cfg: Config) {
+  const w = window.open('', '_blank', 'width=360,height=700');
+  if (!w) {
+    alert('Permita pop-ups para imprimir.');
+    return;
+  }
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
+<style>@page{size:80mm auto;margin:3mm} *{box-sizing:border-box} body{font-family:Arial,sans-serif;font-size:12px;width:72mm;margin:0 auto;padding:6px 0;color:#000}
+h1{font-size:14px;margin:0;text-align:center} p{margin:3px 0} .c{text-align:center} hr{border:0;border-top:1px dashed #000} table{width:100%;border-collapse:collapse} td{padding:2px 0;vertical-align:top} td:last-child{text-align:right;white-space:nowrap} .t td{font-weight:bold;font-size:14px}</style></head><body>
+<h1>${esc(cfg.clinica)}</h1><p class="c">${esc(cfg.endereco)}<br>${esc(cfg.telefone)}</p><hr>${corpoHtml}
+<script>window.onload=function(){setTimeout(function(){window.print()},250)}</script></body></html>`);
+  w.document.close();
+}

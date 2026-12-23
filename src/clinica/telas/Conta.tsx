@@ -59,8 +59,8 @@ export default function Conta({ p }: { p: Paciente }) {
   return (
     <div className="aba-conteudo">
       <section className="cartao"><div className="secao-cab"><h2 className="cartao-titulo">Conta até agora: {moeda(soma(contas.map(totalVenda)))}</h2>{aberta && <button className="btn btn-primario" onClick={() => ir(`/venda/${aberta.id}`)}><ReceiptText size={16} /> Conferir e receber</button>}</div>
-        {!contas.length && <p className="muted sem-margem">Lance as diárias, as medicações e os outros itens abaixo. Eles ficam numa comanda até a alta.</p>}
-        {contas.map((v) => <div key={v.id} className="aba-conteudo"><div className="linha-inline"><a href={`#/venda/${v.id}`}>{v.status === 'aberta' ? 'Comanda' : 'Venda'} nº {v.numero ?? '…'}</a><Badge tom={SITUACAO[situacaoVenda(v)].tom}>{SITUACAO[situacaoVenda(v)].r}</Badge></div><table className="tabela tabela-compacta"><tbody>{v.itens.map((i) => <tr key={i.id}><td>{i.nome}</td><td className="num">{i.qtd.toLocaleString('pt-BR')} {i.unidade}</td><td className="num">{moeda(totalItem(i))}</td></tr>)}</tbody></table></div>)}
+        {!contas.length && <p className="muted sem-margem">Lance as diárias, as medicações e os outros itens abaixo. Eles ficam num ticket pendente até a alta.</p>}
+        {contas.map((v) => <div key={v.id} className="aba-conteudo"><div className="linha-inline"><a href={`#/venda/${v.id}`}>{v.status === 'aberta' ? 'Ticket pendente' : 'Ticket'} nº {v.numero ?? '…'}</a><Badge tom={SITUACAO[situacaoVenda(v)].tom}>{SITUACAO[situacaoVenda(v)].r}</Badge></div><table className="tabela tabela-compacta"><tbody>{v.itens.map((i) => <tr key={i.id}><td>{i.nome}</td><td className="num">{i.qtd.toLocaleString('pt-BR')} {i.unidade}</td><td className="num">{moeda(totalItem(i))}</td></tr>)}</tbody></table></div>)}
       </section>
       <section className="cartao"><h2 className="cartao-titulo"><BedDouble size={17} /> Diárias</h2>
         {!opcoesDiaria.length ? <p className="muted sem-margem">Cadastre um serviço na categoria “Internação” em <a href="#/estoque">Estoque</a> para cobrar as diárias.</p> : <div className="linha-inline">

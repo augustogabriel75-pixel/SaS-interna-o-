@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cancelarVenda, caixaEsperado, clientesSumidos, comissoes, comQuitacao, demonstrativo, documentoValido, finalizarVenda, idadeTexto, lotesVencendo, numero, parcelar, problemasVenda, quitada,
+  cancelarVenda, caixaEsperado, clientesSumidos, comissoes, comQuitacao, demonstrativo, documentoValido, finalizarVenda, idadeTexto, lancarNoTicket, lotesVencendo, numero, parcelar, problemasVenda, quitada,
   rankingItens, retornos, saldos, saldosPorLote, somaDias, somaMeses, sugestaoCompra, totalLiquidoItem, totalVenda, type FontesVisita,
 } from './regras';
 import type { Cliente, Colecoes, ItemVenda, Movimento, Operacao, Pet, Preventivo, Produto, Venda } from './tipos';
@@ -32,6 +32,22 @@ describe('datas e texto', () => {
   it('calcula idade', () => {
     expect(idadeTexto('2024-10-23', HOJE)).toBe('2 anos e 2 meses');
     expect(idadeTexto('2026-12-01', HOJE)).toBe('22 dia(s)');
+  });
+});
+
+describe('ticket', () => {
+  const dono = { id: 'c', nome: 'Ana' };
+  it('junta no ticket pendente do mesmo animal e não mexe em orçamento, venda fechada ou conta de internação', () => {
+    const outros = [venda({ id: 'orc', status: 'orcamento' }), venda({ id: 'fim' }), venda({ id: 'int', status: 'aberta', internacaoId: 'p1' }), venda({ id: 'b', status: 'aberta', petId: 'b' })];
+    const novo = lancarNoTicket(outros, dono, 'a', [item({ id: 'n' })], 'Vet', AGORA);
+    expect([novo.status, novo.petId, novo.itens.length, outros.some((v) => v.id === novo.id)]).toEqual(['aberta', 'a', 1, false]);
+    const junto = lancarNoTicket([...outros, venda({ id: 'ab', status: 'aberta', desconto: 5 })], dono, 'a', [item({ id: 'n' })], 'Vet', AGORA);
+    expect([junto.id, junto.itens.map((i) => i.id), junto.desconto]).toEqual(['ab', ['i', 'n'], 5]);
+  });
+  it('vacina já registrada na ficha baixa o estoque sem criar outro aviso', () => {
+    const p = new Map([['p', prod({ recorrenciaDias: 365 })]]);
+    const ops = finalizarVenda(venda({ itens: [item({ origem: 'prev:x' })] }), p, [mov({ qtd: 3 })], AGORA, 'eu');
+    expect([de(ops, 'movimentos').length, de(ops, 'preventivos').length]).toEqual([1, 0]);
   });
 });
 

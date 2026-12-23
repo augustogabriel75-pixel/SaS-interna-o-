@@ -99,7 +99,8 @@ export function finalizarVenda(venda: Venda, produtos: Map<string, Produto>, mov
       }));
     }
     const petId = i.petId ?? v.petId;
-    if (p.recorrenciaDias && petId && v.clienteId) {
+    // item que nasceu de uma aplicação registrada na ficha: o aviso de retorno já existe
+    if (p.recorrenciaDias && petId && v.clienteId && !i.origem?.startsWith('prev:')) {
       const vezes = p.tipo === 'produto' ? Math.max(1, Math.round(i.qtd)) : 1;
       const saida = ops.find((o) => o.colecao === 'movimentos' && o.dados.id === `${chave}-0`);
       const mov = saida?.dados as Movimento | undefined;
@@ -116,6 +117,12 @@ export function finalizarVenda(venda: Venda, produtos: Map<string, Produto>, mov
     }
   }
   return ops;
+}
+
+/** Junta os itens ao ticket pendente do pet, ou abre um novo */
+export function lancarNoTicket(vendas: Venda[], cliente: { id: string; nome: string }, petId: string, itens: Venda['itens'], por: string, agora: string): Venda {
+  const aberto = vendas.find((v) => v.status === 'aberta' && v.petId === petId && v.clienteId === cliente.id && !v.internacaoId);
+  return { ...(aberto ?? { id: novoId(), clienteId: cliente.id, clienteNome: cliente.nome, petId, data: agora, status: 'aberta' as const, desconto: 0, pagamentos: [], atendente: por, criadoEm: agora }), itens: [...(aberto?.itens ?? []), ...itens] };
 }
 
 /** Desfaz a venda: devolve ao estoque, cancela retornos e pacotes gerados por ela */

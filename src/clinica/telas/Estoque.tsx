@@ -14,7 +14,7 @@ import type { Compra, Fornecedor, Operacao, Produto, TipoMovimento, TipoRetorno 
 type Aba = 'itens' | 'comprar' | 'validade' | 'movimentos' | 'compras' | 'fornecedores';
 const TIPOS_MOV: Record<TipoMovimento, string> = { entrada: 'Entrada', venda: 'Venda', estorno: 'Venda cancelada', ajuste: 'Contagem', uso_interno: 'Uso interno', perda: 'Perda / vencido' };
 
-export default function Estoque({ aba }: { aba?: string }) {
+export default function Estoque({ aba, cadastrar }: { aba?: string; cadastrar?: boolean }) {
   const pode = usePode();
   const g = useGestao();
   const produtos = useLista('produtos');
@@ -37,7 +37,7 @@ export default function Estoque({ aba }: { aba?: string }) {
         {pode.vender && <button className="btn btn-secundario" onClick={() => ir('/compra/nova')}><FileUp size={16} /> Entrada de mercadoria</button>}
       </Cabecalho>
       <Abas<Aba> abas={abas} ativa={ativa} onChange={(a) => ir(`/estoque/${a}`)} />
-      {ativa === 'itens' && <Itens />}
+      {ativa === 'itens' && <Itens cadastrar={cadastrar && pode.vender} />}
       {ativa === 'comprar' && <Comprar lista={comprar} />}
       {ativa === 'validade' && <Validade lista={vencendo} dias={g.diasAvisoValidade} />}
       {ativa === 'movimentos' && <Movimentos />}
@@ -47,14 +47,14 @@ export default function Estoque({ aba }: { aba?: string }) {
   );
 }
 
-function Itens() {
+function Itens({ cadastrar }: { cadastrar?: boolean }) {
   const pode = usePode();
   const produtos = useLista('produtos');
   const movimentos = useLista('movimentos');
   const sal = useMemo(() => saldos(movimentos), [movimentos]);
   const [q, setQ] = useState('');
   const [filtro, setFiltro] = useState<'produto' | 'servico' | 'baixo' | 'recorrente' | 'inativo'>();
-  const [form, setForm] = useState<Partial<Produto> | null>(null);
+  const [form, setForm] = useState<Partial<Produto> | null>(cadastrar ? {} : null);
   const [mov, setMov] = useState<Produto | null>(null);
   const lista = useMemo(() => {
     const t = normalizar(q).split(/\s+/).filter(Boolean);

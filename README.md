@@ -2,6 +2,11 @@
 
 Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, vendas, caixa, estoque, financeiro, nota fiscal e **internação** com mapa de boxes, prescrição com cálculo automático de dose, checagem de medicações por horário, monitoramento, calculadora de soro e boletim médico para o tutor.
 
+## Duas áreas
+
+- **Clínica** (`src/App.tsx`): menu no topo, listagens em tabela, ficha do animal com botões e **Registrar Ticket**.
+- **Internação** (`src/AppInternacao.tsx`): interface própria, com menu lateral e mapa de boxes, aberta pelo botão **Internação** do menu.
+
 ## Gestão da clínica
 
 | Módulo | O que faz |
@@ -11,11 +16,11 @@ Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, 
 | **Atendimento** | Consulta com exame físico, diagnósticos, conduta e retorno; receitas, atestados e termos para imprimir. |
 | **Vacinas e retornos** | Vender ou aplicar vacina, vermífugo, carrapaticida, ração etc. já agenda o próximo aviso. Quando o pet renova, o aviso antigo some. |
 | **Clientes sumidos** | Quem não vem há 60, 90, 180 dias ou mais, com mensagem pronta no WhatsApp. |
-| **Vendas e caixa** | Balcão, comanda, orçamento, pacotes, parcelas, fiado, abertura e fechamento de caixa. |
+| **Tickets e caixa** | Ticket registrado na ficha do animal e recebido na recepção (Pendente / Pago), venda rápida de balcão, orçamento, pacotes, parcelas, fiado, abertura e fechamento de caixa. |
 | **Nota fiscal** | NFC-e dos produtos (e NFS-e dos serviços, opcional) emitida sozinha quando todos os pagamentos da venda são marcados como recebidos. Usa a [Focus NFe](https://focusnfe.com.br). |
 | **Estoque** | Lotes e validade, estoque mínimo, sugestão de compra, uso interno, entrada pelo XML do fornecedor. |
 | **Financeiro** | Resultado, contas a pagar e receber, fluxo de caixa, comissões, itens mais vendidos. |
-| **Conta da internação** | Lança diárias e medicações aplicadas na comanda do paciente. |
+| **Conta da internação** | Lança diárias e medicações aplicadas no ticket do paciente (ficha do animal > Internação). |
 | **Importar dados** | Traz clientes, pets, produtos e vacinas de planilhas de outro sistema, sem duplicar. |
 
 ## Internação

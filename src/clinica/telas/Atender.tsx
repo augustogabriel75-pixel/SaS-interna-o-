@@ -6,14 +6,18 @@ import { Campo, Chips, Vazio, useToast } from '../../components/ui';
 import SeletorDiagnostico from '../../components/SeletorDiagnostico';
 import { ir } from '../../router';
 import { fromLocalInput, toLocalInput } from '../../utils/format';
-import { useDados, useGestao, useMapa } from '../dados';
-import { Cabecalho, ESPECIES, Num, SelProfissional } from '../comum';
-import { idadeTexto, novoId } from '../regras';
+import { usePode } from '../../auth';
+import { normalizar } from '../../data/diagnosticos';
+import { useDados, useGestao, useLista, useMapa } from '../dados';
+import { MolduraPet } from './PetFicha';
+import { itemDe } from './Vendas';
+import { moeda, Num, SelProfissional } from '../comum';
+import { lancarNoTicket, novoId } from '../regras';
 import type { Atendimento, Operacao } from '../tipos';
 
 const TIPOS = ['Consulta', 'Retorno', 'Emergência', 'Cirurgia', 'Vacinação', 'Procedimento', 'Exame'];
 
-export default function Atender({ petId, editarId, agendamentoId }: { petId: string; editarId?: string; agendamentoId?: string }) {
+export default function Atender({ petId, editarId, agendamentoId, tipo }: { petId: string; editarId?: string; agendamentoId?: string; tipo?: string }) {
   const { gravar } = useDados();
   const { db } = useStore();
   const g = useGestao();
@@ -23,9 +27,17 @@ export default function Atender({ petId, editarId, agendamentoId }: { petId: str
   const agendamento = useMapa('agendamentos').get(agendamentoId ?? '');
   const vets = nomesVeterinarios(db.config);
   const [f, setF] = useState<Atendimento>(() => existente ?? {
-    id: novoId(), petId, clienteId: pet?.clienteId ?? '', data: new Date().toISOString(), tipo: agendamento?.tipo === 'retorno' ? 'Retorno' : agendamento?.tipo === 'cirurgia' ? 'Cirurgia' : 'Consulta',
+    id: novoId(), petId, clienteId: pet?.clienteId ?? '', data: new Date().toISOString(), tipo: tipo ?? (agendamento?.tipo === 'retorno' ? 'Retorno' : agendamento?.tipo === 'cirurgia' ? 'Cirurgia' : 'Consulta'),
     veterinario: vets.includes(db.usuarioAtual) ? db.usuarioAtual : agendamento?.profissional ?? vets[0] ?? '', diagnosticos: [], queixa: agendamento?.obs, agendamentoId,
   });
+  const pode = usePode();
+  const vendas = useLista('vendas');
+  const cliente = useMapa('clientes').get(pet?.clienteId ?? '');
+  const servicos = useLista('produtos').filter((p) => p.ativo && p.tipo === 'servico' && !p.sessoesPacote).sort((a, b) => a.nome.localeCompare(b.nome));
+  /** serviço cobrado: o que tem o mesmo nome do tipo, até a pessoa escolher outro */
+  const [escolhido, setEscolhido] = useState<string>();
+  const cobrar = !existente && pode.vender && !!cliente;
+  const servico = cobrar ? servicos.find((p) => p.id === (escolhido ?? servicos.find((x) => normalizar(x.nome).startsWith(normalizar(f.tipo)))?.id)) : undefined;
   if (!pet) return <div className="pagina"><Vazio titulo="Pet não encontrado" /></div>;
   const set = (x: Partial<Atendimento>) => setF((a) => ({ ...a, ...x }));
   const salvar = (depois: 'ficha' | 'receita' | 'venda') => {
@@ -35,19 +47,16 @@ export default function Atender({ petId, editarId, agendamentoId }: { petId: str
     if (f.peso && f.peso !== pet.pesos[pet.pesos.length - 1]?.kg) ops.push({ colecao: 'pets', dados: { ...pet, pesos: [...pet.pesos, { id: novoId(), data: f.data, kg: f.peso }] } });
     if (agendamento && agendamento.status !== 'concluido') ops.push({ colecao: 'agendamentos', dados: { ...agendamento, status: 'concluido' } });
     if (f.retornoEm && f.retornoEm !== existente?.retornoEm) ops.push({ colecao: 'agendamentos', dados: { id: `ret-${f.id}`, clienteId: pet.clienteId, petId, tipo: 'retorno', inicio: new Date(`${f.retornoEm}T${String(g.horaAbre).padStart(2, '0')}:00`).toISOString(), duracaoMin: g.duracaoPadraoMin, profissional: f.veterinario, status: 'agendado', obs: 'Retorno criado pelo atendimento: confirmar o horário', criadoEm: new Date().toISOString() } });
+    if (servico) ops.push({ colecao: 'vendas', dados: lancarNoTicket(vendas, cliente!, petId, [itemDe(servico, { origem: `at:${f.id}`, profissional: f.veterinario })], db.usuarioAtual || f.veterinario, new Date().toISOString()) });
     gravar(ops);
-    toast('Atendimento salvo');
-    ir(depois === 'venda' ? `/venda/nova?cliente=${pet.clienteId}&pet=${pet.id}` : `/pet/${pet.id}${depois === 'receita' ? '/documentos' : ''}`);
+    toast(servico ? `Atendimento salvo e ${servico.nome} lançado no ticket` : 'Atendimento salvo');
+    ir(`/pet/${pet.id}/${depois === 'venda' ? 'ticket' : depois === 'receita' ? 'receituario' : f.tipo === 'Cirurgia' ? 'cirurgias' : 'consultas'}`);
   };
   const area = (k: 'queixa' | 'anamnese' | 'exameFisico' | 'exames' | 'conduta', rotulo: string, linhas: number, dica = '') => <Campo rotulo={rotulo} span={4}><textarea id={`at-${k}`} rows={linhas} value={f[k] ?? ''} placeholder={dica} onChange={(e) => set({ [k]: e.target.value })} /></Campo>;
   return (
-    <div className="pagina">
-      <Cabecalho titulo={existente ? 'Editar atendimento' : 'Novo atendimento'} sub={`${pet.nome} • ${ESPECIES[pet.especie]} • ${pet.raca}${pet.nascimento ? ` • ${idadeTexto(pet.nascimento)}` : ''}`}>
-        <button className="btn btn-fantasma" onClick={() => history.back()}>Cancelar</button>
-        <button className="btn btn-primario" onClick={() => salvar('ficha')}><Save size={16} /> Salvar</button>
-      </Cabecalho>
-      {!vets.length && <div className="alerta-box"><span>Nenhum médico-veterinário cadastrado. <a href={NUVEM ? '#/admin' : '#/equipe'}>Cadastrar agora</a></span></div>}
-      {pet.alergias && <div className="alerta-box"><span><b>Alergias:</b> {pet.alergias}</span></div>}
+    <MolduraPet pet={pet} ativa={f.tipo === 'Cirurgia' ? 'cirurgias' : 'consultas'}>
+      <h2>{existente ? 'Editar atendimento' : f.tipo === 'Cirurgia' ? 'Registrar cirurgia' : 'Registrar consulta'}</h2>
+      {!vets.length && <div className="alerta-box"><span>Nenhum médico-veterinário cadastrado. <a href={NUVEM ? '#/usuarios' : '#/profissionais'}>Cadastrar agora</a></span></div>}
       <section className="cartao"><div className="grade-form g4">
         <Campo rotulo="Tipo" span={4}><Chips<string> permitirLimpar={false} valor={f.tipo} onChange={(v) => v && set({ tipo: v })} opcoes={TIPOS.map((t) => ({ v: t, r: t }))} /></Campo>
         <Campo rotulo="Data e hora" span={2}><input type="datetime-local" value={toLocalInput(f.data)} onChange={(e) => e.target.value && set({ data: fromLocalInput(e.target.value) })} /></Campo>
@@ -67,7 +76,8 @@ export default function Atender({ petId, editarId, agendamentoId }: { petId: str
         {area('exames', 'Exames solicitados', 2)}{area('conduta', 'Conduta e tratamento', 4)}
         <Campo rotulo="Retorno em" dica="Já entra na agenda"><input type="date" value={f.retornoEm ?? ''} onChange={(e) => set({ retornoEm: e.target.value })} /></Campo>
       </div></section>
-      <div className="rodape-form"><button className="btn btn-secundario" onClick={() => salvar('receita')}>Salvar e fazer receita</button><button className="btn btn-secundario" onClick={() => salvar('venda')}>Salvar e cobrar</button><button className="btn btn-primario" onClick={() => salvar('ficha')}><Save size={16} /> Salvar</button></div>
-    </div>
+      {cobrar && servicos.length > 0 && <Campo rotulo="Serviço a lançar no ticket"><select id="at-servico" value={servico?.id ?? ''} onChange={(e) => setEscolhido(e.target.value)}><option value="">Não lançar</option>{servicos.map((p) => <option key={p.id} value={p.id}>{p.nome} ({moeda(p.preco)})</option>)}</select></Campo>}
+      <div className="acoes"><button className="btn btn-sucesso" onClick={() => salvar('ficha')}><Save size={16} /> Salvar</button><button className="btn btn-primario" onClick={() => salvar('receita')}>Salvar e fazer receita</button>{pode.vender && <button className="btn btn-primario" onClick={() => salvar('venda')}>Salvar e abrir ticket</button>}<button className="btn btn-perigo" onClick={() => history.back()}>Cancelar</button></div>
+    </MolduraPet>
   );
 }

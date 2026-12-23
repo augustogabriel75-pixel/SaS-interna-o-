@@ -24,7 +24,7 @@ export const STATUS_AGENDA: Record<StatusAgenda, { r: string; tom: Tom }> = {
 export const TIPOS_RETORNO: Record<TipoRetorno, string> = { vacina: 'Vacina', vermifugo: 'Vermífugo', antiparasitario: 'Carrapaticida / antipulgas', medicamento: 'Medicamento contínuo', racao: 'Ração', banho: 'Banho e tosa', outro: 'Outro' };
 export const FORMAS: Record<FormaPagamento, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito', crediario: 'A prazo (fiado)', boleto: 'Boleto', transferencia: 'Transferência' };
 export const SITUACAO: Record<SituacaoVenda, { r: string; tom: Tom }> = {
-  orcamento: { r: 'Orçamento', tom: 'neutro' }, aberta: { r: 'Comanda aberta', tom: 'info' }, a_receber: { r: 'A receber', tom: 'alerta' }, vencida: { r: 'Vencida', tom: 'perigo' }, paga: { r: 'Paga', tom: 'ok' }, cancelada: { r: 'Cancelada', tom: 'neutro' },
+  orcamento: { r: 'Orçamento', tom: 'neutro' }, aberta: { r: 'Pendente', tom: 'perigo' }, a_receber: { r: 'A prazo', tom: 'alerta' }, vencida: { r: 'Vencido', tom: 'perigo' }, paga: { r: 'Pago', tom: 'ok' }, cancelada: { r: 'Cancelado', tom: 'neutro' },
 };
 export const STATUS_NOTA: Record<Nota['status'], { r: string; tom: Tom }> = {
   pendente: { r: 'Na fila', tom: 'info' }, processando: { r: 'Processando', tom: 'info' }, autorizada: { r: 'Autorizada', tom: 'ok' }, erro: { r: 'Com erro', tom: 'perigo' }, cancelada: { r: 'Cancelada', tom: 'neutro' },
@@ -164,7 +164,7 @@ export function SeletorCliente({ clienteId, petId, onChange, semPet, autoFocus }
   }
   return (
     <div className="combo">
-      <div className="busca"><Search size={16} /><input autoFocus={autoFocus} value={q} placeholder="Tutor, pet, telefone ou CPF" aria-label="Buscar cliente" onFocus={() => setAberto(true)} onBlur={() => setTimeout(() => setAberto(false), 150)} onChange={(e) => { setQ(e.target.value); setAberto(true); }} /></div>
+      <div className="busca"><Search size={16} /><input autoFocus={autoFocus} value={q} placeholder="Tutor, pet, telefone ou CPF" aria-label="Buscar cliente" onFocus={() => setAberto(true)} onBlur={() => setAberto(false)} onChange={(e) => { setQ(e.target.value); setAberto(true); }} /></div>
       {aberto && (
         <div className="combo-lista" onMouseDown={(e) => e.preventDefault()}>
           {achados.map(({ cliente: c, pets: ps }) => {
@@ -197,10 +197,10 @@ export function BuscaProduto({ onEscolher, tipo, placeholder = 'Produto, serviç
     return produtos.filter((p) => p.ativo && (!tipo || p.tipo === tipo)).map((p) => [p, normalizar(p.nome + ' ' + p.categoria)] as const).filter(([, n]) => t.every((x) => n.includes(x)))
       .sort((a, b) => a[0].nome.localeCompare(b[0].nome)).slice(0, 10).map(([p]) => p);
   }, [produtos, q, tipo]);
-  const escolher = (p: Produto) => { onEscolher(p); setQ(''); };
+  const escolher = (p: Produto) => { onEscolher(p); setQ(''); setAberto(false); };
   return (
     <div className="combo">
-      <div className="busca"><Plus size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={placeholder} onFocus={() => setAberto(true)} onBlur={() => setTimeout(() => setAberto(false), 150)} onChange={(e) => { setQ(e.target.value); setAberto(true); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (q && achados[0]) escolher(achados[0]); } }} /></div>
+      <div className="busca"><Plus size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={placeholder} onClick={() => setAberto(true)} onBlur={() => setAberto(false)} onChange={(e) => { setQ(e.target.value); setAberto(true); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (q && achados[0]) escolher(achados[0]); } }} /></div>
       {aberto && (
         <div className="combo-lista" onMouseDown={(e) => e.preventDefault()}>
           {achados.map((p) => (

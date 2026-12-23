@@ -49,10 +49,12 @@ export function carregarDemo(banco: Banco) {
   const caixa = { id: 'demo-caixa', abertoEm: iso(hoje, 0, 5), abertoPor: 'Recepção', valorInicial: 150, movimentos: [] };
   banco.gravar([{ colecao: 'caixas', dados: caixa }]);
   let n = 0;
-  const vender = (quando: string, dono: string | null, animal: string | null, lista: [string, number][], forma: FormaPagamento, prazo?: string) => {
+  const vender = (quando: string, dono: string | null, animal: string | null, lista: [string, number][], forma: FormaPagamento | null, prazo?: string) => {
     const c = clientes.find((x) => x.id === `demo-c-${dono}`);
     const agora = quando === hoje ? iso(hoje, 0, 10 + n) : iso(quando, 9 + (n % 8), 15);
     const v: Venda = { id: `demo-v-${++n}`, clienteId: c?.id, clienteNome: c?.nome ?? 'Consumidor', petId: animal ? `demo-p-${animal}` : undefined, data: agora, status: 'aberta', desconto: 0, pagamentos: [], atendente: 'Recepção', criadoEm: agora, itens: lista.map(([id, qtd], k) => itemDe(mapa.get(`demo-i-${id}`)!, { id: `demo-vi-${n}-${k}`, qtd, profissional: id === 'consulta' ? VET : undefined })) };
+    // sem forma de pagamento: ticket esperando no caixa
+    if (!forma) return banco.gravar([{ colecao: 'vendas', dados: v }]);
     const valor = totalVenda(v);
     v.pagamentos = prazo ? parcelar(valor, 1, prazo, forma) : [{ id: `demo-pg-${n}`, forma, valor, recebido: true, recebidoEm: agora, recebidoPor: 'Recepção', caixaId: quando === hoje ? caixa.id : undefined, parcelas: forma === 'credito' ? 1 : undefined }];
     banco.gravar(finalizarVenda(v, mapa, banco.lista('movimentos') as Movimento[], agora, 'Recepção'));
@@ -72,6 +74,8 @@ export function carregarDemo(banco: Banco) {
   vender(ha(6), null, null, [['racao', 1]], 'dinheiro');
   vender(hoje, 'beatriz', 'bob', [['consulta', 1], ['drontal', 1]], 'pix');
   vender(hoje, null, null, [['shampoo', 1]], 'dinheiro');
+  vender(hoje, 'claudia', 'pipoca', [['consulta', 1], ['hemograma', 1]], null);
+  vender(hoje, 'rafael', 'luna', [['raiva', 1]], null);
 
   const ag = (id: string, h: number, m: number, dono: string, animal: string, tipo: TipoAgenda, status: Agendamento['status'], profissional?: string, dur = 30): Agendamento => ({ id: `demo-a-${id}`, clienteId: `demo-c-${dono}`, petId: `demo-p-${animal}`, tipo, inicio: iso(hoje, h, m), duracaoMin: dur, status, profissional, criadoEm: iso(ha(2)) });
   banco.gravar([

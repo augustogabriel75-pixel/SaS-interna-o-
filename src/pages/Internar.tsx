@@ -8,7 +8,6 @@ import { RACAS_CAES, RACAS_GATOS } from '../data/diagnosticos';
 import { uid, toLocalInput, fromLocalInput, toDateInput } from '../utils/format';
 import { ir } from '../router';
 import { useDados, useLista, useMapa } from '../clinica/dados';
-import { SeletorCliente } from '../clinica/comum';
 import { cadastroDaInternacao, idadeTexto, novoId } from '../clinica/regras';
 import type { Cliente, Pet } from '../clinica/tipos';
 import type { Especie, Gravidade, Paciente, Sexo } from '../types';
@@ -60,13 +59,7 @@ export default function Internar({ boxInicial, editarId, petInicial }: { boxInic
     alertas: existente?.alertas ?? '',
     ...(existente || !internavel(mapaPets.get(petInicial ?? '')) ? {} : doCadastro(mapaClientes.get(mapaPets.get(petInicial ?? '')!.clienteId), mapaPets.get(petInicial ?? ''))),
   }));
-  const [elo, setElo] = useState<{ clienteId?: string; petId?: string }>(() => existente ? { clienteId: existente.clienteId, petId: existente.petId } : internavel(mapaPets.get(petInicial ?? '')) ? { clienteId: mapaPets.get(petInicial!)!.clienteId, petId: petInicial } : {});
-  const escolher = (c?: Cliente, p?: Pet) => {
-    if (p && !internavel(p)) toast('A internação calcula doses só para cães e gatos', 'info');
-    const pet = internavel(p) ? p : undefined;
-    setElo({ clienteId: c?.id, petId: pet?.id });
-    setF((x) => ({ ...x, ...doCadastro(c, pet) }));
-  };
+  const [elo] = useState<{ clienteId?: string; petId?: string }>(() => existente ? { clienteId: existente.clienteId, petId: existente.petId } : internavel(mapaPets.get(petInicial ?? '')) ? { clienteId: mapaPets.get(petInicial!)!.clienteId, petId: petInicial } : {});
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const salvar = (e: FormEvent) => {
@@ -126,12 +119,6 @@ export default function Internar({ boxInicial, editarId, petInicial }: { boxInic
         </div>
       </div>
 
-      {!existente && <section className="cartao">
-        <h2 className="cartao-titulo">Já é cliente?</h2>
-        <SeletorCliente clienteId={elo.clienteId} petId={elo.petId} onChange={escolher} />
-        <small className="muted">Escolha o pet para preencher tudo, ou digite os dados abaixo: o cadastro é criado sozinho.</small>
-      </section>}
-
       <section className="cartao">
         <h2 className="cartao-titulo">Paciente</h2>
         <div className="grade-form g4">
@@ -141,7 +128,7 @@ export default function Internar({ boxInicial, editarId, petInicial }: { boxInic
               <button type="button" className={f.especie === 'felina' ? 'ativo' : ''} onClick={() => { set('especie', 'felina'); set('raca', 'SRD'); }}><Cat size={18} /> Felino</button>
             </div>
           </Campo>
-          <Campo rotulo="Nome *"><input value={f.nome} onChange={(e) => set('nome', e.target.value)} /></Campo>
+          <Campo rotulo="Nome *"><input value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus={!existente} /></Campo>
           <Campo rotulo="Raça">
             <input list="racas" value={f.raca} onChange={(e) => set('raca', e.target.value)} />
             <datalist id="racas">{racas.map((r) => <option key={r} value={r} />)}</datalist>

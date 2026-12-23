@@ -30,7 +30,8 @@ export default function Pacientes() {
     <div className="pagina">
       <div className="pagina-cab">
         <div>
-          <h1>Histórico de internações</h1>
+          <h1>Pacientes</h1>
+          <p className="sub">Histórico de internações</p>
         </div>
         <div className="acoes">
           {sync.modo === 'nuvem' && <button className="btn btn-secundario" disabled={!sync.online} onClick={() => carregarHistorico().then((n) => toast(`${n} paciente(s) no histórico`)).catch((e) => toast(e.message, 'erro'))}>Buscar histórico completo</button>}
