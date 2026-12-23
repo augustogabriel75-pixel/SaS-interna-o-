@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BedDouble, Bell, ChevronDown, CloudOff, Lock, LogOut, Menu, RefreshCw, X } from 'lucide-react';
 import { useRota, ir } from './router';
 import { useStore, nomesEquipe } from './store';
@@ -106,7 +106,7 @@ function AppClinica() {
     return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', fora); };
   }, [aberto]);
 
-  const pesquisar = (e: FormEvent) => { e.preventDefault(); fechar(); ir(`/clientes?q=${encodeURIComponent(q.trim())}`); setQ(''); };
+  const pesquisar = () => { fechar(); ir(`/clientes?q=${encodeURIComponent(q.trim())}`); setQ(''); };
 
   let conteudo;
   if (ROTA_EXIGE[pagina] && !pode[ROTA_EXIGE[pagina]]) conteudo = <div className="pagina"><Vazio icone={<Lock size={36} />} titulo="Seu nível de acesso não permite abrir esta tela" texto="Fale com o administrador da clínica se precisar desta permissão." acao={<a className="btn btn-primario" href="#/inicio">Voltar ao início</a>} /></div>;
@@ -156,7 +156,7 @@ function AppClinica() {
                 {aberto === 'avisos' && <div className="cl-lista cl-avisos">{avisos.map((x) => <a key={x.rota} href={`#/${x.rota}`} onClick={fechar}><x.Icone size={16} className={`txt-${x.tom}`} /><span className="flex1">{x.texto}</span></a>)}{!avisos.length && <p className="muted">Nenhum aviso agora.</p>}</div>}
               </div>
             </nav>
-            <form className="cl-busca" onSubmit={pesquisar} role="search"><input id="busca-topo" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente ou animal" aria-label="Nome do cliente ou animal" /><button className="btn" type="submit">Pesquisar</button></form>
+            <div className="cl-busca" role="search"><input id="busca-topo" onKeyDown={(e) => e.key === 'Enter' && pesquisar()} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente ou animal" aria-label="Nome do cliente ou animal" /><button className="btn" onClick={pesquisar}>Pesquisar</button></div>
           </div>
         </div>
       </header>

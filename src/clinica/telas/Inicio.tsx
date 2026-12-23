@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CalendarClock, Eye, EyeOff, FileWarning, PackageX, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react';
 import { usePode } from '../../auth';
 import { useStore } from '../../store';
@@ -94,9 +94,9 @@ export default function Inicio() {
   ].sort((a, b) => a.data.localeCompare(b.data));
 
   const [ver, setVer] = useState<Painel>();
-  const [oculto, setOculto] = useState(() => localStorage.getItem('vetclin-caixa-oculto') === '1');
+  const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('vetclin-caixa-oculto') === '1'; } catch { return false; } });
   const [f, setF] = useState(FILTRO_VAZIO);
-  const buscar = (e: FormEvent) => { e.preventDefault(); ir(`/clientes?${new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()))}`); };
+  const buscar = () => { ir(`/clientes?${new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim()))}`); };
   const campo = (k: keyof typeof f, r: string, num?: boolean) => <Campo rotulo={r}><input id={`ini-${k}`} inputMode={num ? 'numeric' : undefined} placeholder={r} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Campo>;
   const dinheiro = (n: number) => (oculto ? '•••••' : moeda(n));
   const vazio = !listaClientes.length && !produtos.size;
@@ -130,10 +130,10 @@ export default function Inicio() {
     <div className="pagina">
       {vazio && pode.configurar && <section className="cartao"><h2 className="cartao-titulo">Por onde começar</h2><ol className="passos"><li><a href="#/importar">Traga clientes, animais, produtos e vacinas do sistema antigo</a></li><li><a href="#/ajustes">Confira horários, taxas da maquininha, mensagens e dados fiscais</a></li><li><a href="#/caixa">Abra o caixa</a> e registre o primeiro <a href="#/venda/nova">ticket</a></li></ol></section>}
       <div className="ini-cima">
-        <form className="ini-busca" onSubmit={buscar} role="search">
+        <div className="ini-busca" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) buscar(); }} role="search">
           <h2>Pesquisar por Cliente/Animal</h2>
-          <div className="ini-campos"><div className="dois">{campo('cliente', 'Nome do cliente')}{campo('animal', 'Nome do animal')}</div><div className="quatro">{campo('cpf', 'CPF', true)}{campo('tel', 'Celular', true)}{campo('cart', 'Nº carteirinha do cliente', true)}{campo('cartPet', 'Nº carteirinha do animal', true)}<button className="btn btn-primario" type="submit">Buscar</button></div></div>
-        </form>
+          <div className="ini-campos"><div className="dois">{campo('cliente', 'Nome do cliente')}{campo('animal', 'Nome do animal')}</div><div className="quatro">{campo('cpf', 'CPF', true)}{campo('tel', 'Celular', true)}{campo('cart', 'Nº carteirinha do cliente', true)}{campo('cartPet', 'Nº carteirinha do animal', true)}<button className="btn btn-primario" onClick={buscar}>Buscar</button></div></div>
+        </div>
         <section className="cartao ini-agenda"><div className="secao-cab"><h2 className="cartao-titulo">Agendamentos de hoje</h2><a className="link" href="#/agendamentos">Abrir agenda</a></div>
           <div className="lista-simples">{doDia.map((a) => { const p = pets.get(a.petId ?? ''); return <a key={a.id} className="item-simples item-link" href="#/agendamentos?modo=dia"><b>{fmtHora(a.inicio)}</b><span className="flex1">{p && <IconePet especie={p.especie} size={14} />} {p?.nome ?? clientes.get(a.clienteId)?.nome} <small className="muted">{TIPOS_AGENDA[a.tipo].r}</small></span><Badge tom={STATUS_AGENDA[a.status].tom}>{STATUS_AGENDA[a.status].r}</Badge></a>; })}{!doDia.length && <p className="muted">Nenhum horário marcado para hoje.</p>}</div>
         </section>
@@ -141,7 +141,7 @@ export default function Inicio() {
       {pode.vender && <div className="ini-quadros">
         <section className="cartao ini-venda"><h2>Venda rápida</h2><ShoppingCart size={64} strokeWidth={1.5} aria-hidden /><p className="muted">Produto ou serviço sem abrir ficha.</p><a className="btn btn-primario" href="#/venda/nova">Efetuar venda rápida</a></section>
         <section className="cartao ini-caixa"><div className="secao-cab"><h2>Caixa</h2><span className="muted">{fmtDia(hoje)}</span></div>
-          <div><b>Recebidos:</b> {dinheiro(recebidos)}</div><div><b>Suprimentos:</b> {dinheiro(mov('suprimento'))}</div><div className="linha-inline"><span className="flex1"><b>{pode.gerir ? 'Despesas + Sangria' : 'Sangria'}:</b> {dinheiro(saidas)}</span><button className="btn-icone" aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} title={oculto ? 'Mostrar valores' : 'Esconder valores'} onClick={() => { localStorage.setItem('vetclin-caixa-oculto', oculto ? '0' : '1'); setOculto(!oculto); }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
+          <div><b>Recebidos:</b> {dinheiro(recebidos)}</div><div><b>Suprimentos:</b> {dinheiro(mov('suprimento'))}</div><div className="linha-inline"><span className="flex1"><b>{pode.gerir ? 'Despesas + Sangria' : 'Sangria'}:</b> {dinheiro(saidas)}</span><button className="btn-icone" aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} title={oculto ? 'Mostrar valores' : 'Esconder valores'} onClick={() => { setOculto(!oculto); try { localStorage.setItem('vetclin-caixa-oculto', oculto ? '0' : '1'); } catch { /* sem armazenamento: vale só agora */ } }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
           <strong className="ini-total">{dinheiro(soma([recebidos, mov('suprimento'), -saidas]))}</strong>
           <a className="btn btn-contorno" href="#/caixa">{caixa ? 'Conferir detalhes' : 'Abrir o caixa'}</a></section>
         <section className="cartao ini-contas"><h2>{pode.gerir ? 'Contas a Pagar ou Receber' : 'Contas a Receber'} (dos próximos 4 dias)</h2>
