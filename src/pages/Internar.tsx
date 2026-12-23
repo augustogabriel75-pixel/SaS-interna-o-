@@ -7,9 +7,24 @@ import SeletorDiagnostico from '../components/SeletorDiagnostico';
 import { RACAS_CAES, RACAS_GATOS } from '../data/diagnosticos';
 import { uid, toLocalInput, fromLocalInput, toDateInput } from '../utils/format';
 import { ir } from '../router';
+import { useDados, useLista, useMapa } from '../clinica/dados';
+import { SeletorCliente } from '../clinica/comum';
+import { cadastroDaInternacao, idadeTexto, novoId } from '../clinica/regras';
+import type { Cliente, Pet } from '../clinica/tipos';
 import type { Especie, Gravidade, Paciente, Sexo } from '../types';
 
-export default function Internar({ boxInicial, editarId }: { boxInicial?: string; editarId?: string }) {
+const doCadastro = (c?: Cliente, p?: Pet) => ({
+  ...(c && { tutorNome: c.nome, tutorTel: c.telefone, tutorEmail: c.email ?? '', tutorCpf: c.cpfCnpj ?? '', tutorEnd: [c.logradouro, c.numero, c.bairro, c.cidade].filter(Boolean).join(', ') }),
+  ...(p && { nome: p.nome, especie: p.especie as Especie, raca: p.raca, sexo: p.sexo as Sexo, castrado: p.castrado, idade: idadeTexto(p.nascimento), peso: p.pesos.length ? String(p.pesos[p.pesos.length - 1].kg).replace('.', ',') : '', pelagem: p.pelagem ?? '', microchip: p.microchip ?? '', alergias: p.alergias ?? '' }),
+});
+const internavel = (p?: Pet) => !!p && ['canina', 'felina'].includes(p.especie);
+
+export default function Internar({ boxInicial, editarId, petInicial }: { boxInicial?: string; editarId?: string; petInicial?: string }) {
+  const { gravar } = useDados();
+  const clientes = useLista('clientes');
+  const pets = useLista('pets');
+  const mapaPets = useMapa('pets');
+  const mapaClientes = useMapa('clientes');
   const { db, atualizar, paciente } = useStore();
   const toast = useToast();
   const existente = editarId ? paciente(editarId) : undefined;
@@ -43,7 +58,15 @@ export default function Internar({ boxInicial, editarId }: { boxInicial?: string
     jejum: existente?.jejum ?? false,
     isolamento: existente?.isolamento ?? false,
     alertas: existente?.alertas ?? '',
+    ...(existente || !internavel(mapaPets.get(petInicial ?? '')) ? {} : doCadastro(mapaClientes.get(mapaPets.get(petInicial ?? '')!.clienteId), mapaPets.get(petInicial ?? ''))),
   }));
+  const [elo, setElo] = useState<{ clienteId?: string; petId?: string }>(() => existente ? { clienteId: existente.clienteId, petId: existente.petId } : internavel(mapaPets.get(petInicial ?? '')) ? { clienteId: mapaPets.get(petInicial!)!.clienteId, petId: petInicial } : {});
+  const escolher = (c?: Cliente, p?: Pet) => {
+    if (p && !internavel(p)) toast('A internação calcula doses só para cães e gatos', 'info');
+    const pet = internavel(p) ? p : undefined;
+    setElo({ clienteId: c?.id, petId: pet?.id });
+    setF((x) => ({ ...x, ...doCadastro(c, pet) }));
+  };
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const salvar = (e: FormEvent) => {
@@ -61,6 +84,16 @@ export default function Internar({ boxInicial, editarId }: { boxInicial?: string
       queixa: f.queixa, anamnese: f.anamnese, diagnosticos: f.diagnosticos, diagnosticoObs: f.diagnosticoObs, alergias: f.alergias,
       gravidade: f.gravidade, veterinario: f.veterinario, jejum: f.jejum, isolamento: f.isolamento, alertas: f.alertas,
     };
+    // toda internação fica ligada ao cadastro: usa o escolhido, encontra o que já existe ou cria
+    const pet = mapaPets.get(elo.petId ?? '');
+    if (pet) {
+      Object.assign(dados, { clienteId: pet.clienteId, petId: pet.id });
+      if (pet.pesos[pet.pesos.length - 1]?.kg !== peso) gravar({ colecao: 'pets', dados: { ...pet, pesos: [...pet.pesos, { id: novoId(), data: new Date().toISOString(), kg: peso }] } });
+    } else {
+      const r = cadastroDaInternacao({ ...existente, ...dados, status: existente?.status ?? 'internado' } as Paciente, elo.clienteId ? clientes.filter((c) => c.id === elo.clienteId) : clientes, pets, new Date().toISOString());
+      gravar(r.ops);
+      Object.assign(dados, { clienteId: r.clienteId, petId: r.petId });
+    }
     let id = editarId;
     atualizar((d) => {
       if (existente) {
@@ -93,6 +126,12 @@ export default function Internar({ boxInicial, editarId }: { boxInicial?: string
         </div>
       </div>
 
+      {!existente && <section className="cartao">
+        <h2 className="cartao-titulo">Já é cliente?</h2>
+        <SeletorCliente clienteId={elo.clienteId} petId={elo.petId} onChange={escolher} />
+        <small className="muted">Escolha o pet para preencher tudo, ou digite os dados abaixo: o cadastro é criado sozinho.</small>
+      </section>}
+
       <section className="cartao">
         <h2 className="cartao-titulo">Paciente</h2>
         <div className="grade-form g4">
@@ -102,7 +141,7 @@ export default function Internar({ boxInicial, editarId }: { boxInicial?: string
               <button type="button" className={f.especie === 'felina' ? 'ativo' : ''} onClick={() => { set('especie', 'felina'); set('raca', 'SRD'); }}><Cat size={18} /> Felino</button>
             </div>
           </Campo>
-          <Campo rotulo="Nome *"><input value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus={!existente} /></Campo>
+          <Campo rotulo="Nome *"><input value={f.nome} onChange={(e) => set('nome', e.target.value)} /></Campo>
           <Campo rotulo="Raça">
             <input list="racas" value={f.raca} onChange={(e) => set('raca', e.target.value)} />
             <datalist id="racas">{racas.map((r) => <option key={r} value={r} />)}</datalist>

@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil, MessageCircle, Phone, ShieldAlert, AlertTriangle, LayoutDashboard, Pill, CalendarClock, Activity, Droplets, FileText, LogOut, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, MessageCircle, Phone, ShieldAlert, AlertTriangle, LayoutDashboard, Pill, CalendarClock, Activity, Droplets, FileText, LogOut, Trash2, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
 import { usePode } from '../../auth';
 import { useStore, nomeBox } from '../../store';
@@ -15,8 +15,9 @@ import AbaMonitoramento from './AbaMonitoramento';
 import AbaFluido from './AbaFluido';
 import AbaBoletim from './AbaBoletim';
 import AbaAlta from './AbaAlta';
+import Conta from '../../clinica/telas/Conta';
 
-type AbaId = 'resumo' | 'prescricao' | 'execucao' | 'monitoramento' | 'fluido' | 'boletim' | 'alta';
+type AbaId = 'resumo' | 'prescricao' | 'execucao' | 'monitoramento' | 'fluido' | 'boletim' | 'conta' | 'alta';
 
 export default function PacientePage({ id, aba }: { id: string; aba?: string }) {
   const { db, paciente, agora } = useStore();
@@ -28,7 +29,7 @@ export default function PacientePage({ id, aba }: { id: string; aba?: string }) 
   const p = paciente(id);
   if (!p) return <div className="pagina"><Vazio titulo="Paciente não encontrado" acao={<button className="btn btn-primario" onClick={() => ir('/painel')}>Voltar ao mapa</button>} /></div>;
 
-  const ativa = (['resumo', 'prescricao', 'execucao', 'monitoramento', 'fluido', 'boletim', 'alta'].includes(aba ?? '') ? aba : 'resumo') as AbaId;
+  const ativa = (['resumo', 'prescricao', 'execucao', 'monitoramento', 'fluido', 'boletim', 'conta', 'alta'].includes(aba ?? '') ? aba : 'resumo') as AbaId;
   const atrasadas = dosesPaciente(p, new Date(agora.getTime() - 24 * 3600_000), agora, agora).filter((d) => d.status === 'atrasado').length;
   const g = GRAV[p.gravidade];
   const internado = p.status === 'internado';
@@ -60,7 +61,8 @@ export default function PacientePage({ id, aba }: { id: string; aba?: string }) 
         <div className="cp-acoes">
           <div className="cp-tutor">
             <small>Tutor</small>
-            <strong>{p.tutor.nome}</strong>
+            {p.clienteId ? <a href={`#/cliente/${p.clienteId}`}><strong>{p.tutor.nome}</strong></a> : <strong>{p.tutor.nome}</strong>}
+            {p.petId && <a className="link" href={`#/pet/${p.petId}`}>Ficha completa</a>}
           </div>
           <div className="acoes">
             {p.tutor.telefone && <a className="btn-icone" href={`tel:${p.tutor.telefone.replace(/\D/g, '')}`} title="Ligar"><Phone size={18} /></a>}
@@ -88,6 +90,7 @@ export default function PacientePage({ id, aba }: { id: string; aba?: string }) 
           { id: 'monitoramento', rotulo: 'Monitoramento', icone: <Activity size={16} /> },
           { id: 'fluido', rotulo: 'Soro / Fluido', icone: <Droplets size={16} /> },
           ...(pode.boletim ? [{ id: 'boletim' as const, rotulo: 'Boletim', icone: <FileText size={16} /> }] : []),
+          ...(pode.vender ? [{ id: 'conta' as const, rotulo: 'Conta', icone: <ReceiptText size={16} /> }] : []),
           ...(pode.alta || !internado ? [{ id: 'alta' as const, rotulo: internado ? 'Alta' : 'Saída', icone: <LogOut size={16} /> }] : []),
         ]}
       />
@@ -98,6 +101,7 @@ export default function PacientePage({ id, aba }: { id: string; aba?: string }) 
       {ativa === 'monitoramento' && <AbaMonitoramento p={p} />}
       {ativa === 'fluido' && <AbaFluido p={p} />}
       {ativa === 'boletim' && pode.boletim && <AbaBoletim p={p} />}
+      {ativa === 'conta' && <Conta p={p} />}
       {ativa === 'alta' && (pode.alta || !internado) && <AbaAlta key={p.id + p.status} p={p} />}
       <Modal
         aberto={excluindo}

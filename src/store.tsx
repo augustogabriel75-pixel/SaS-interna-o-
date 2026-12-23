@@ -6,12 +6,13 @@ import { useAuth, type Perfil } from './auth';
 import { useToast } from './components/ui';
 import type { Config, DB, Paciente, Prescricao, Profissional } from './types';
 import { uid } from './utils/format';
+import { GESTAO_PADRAO } from './clinica/config';
 import { buscarMedicamento } from './data/medicamentos';
 
 const CHAVE = 'vetinterna:db:v1';
 
 /** Nome usado nos registros dos pacientes de demonstração */
-const EXEMPLO = 'Equipe (exemplo)';
+export const EXEMPLO = 'Dra. Ana (exemplo)';
 const NOMES_TEMPORARIOS = ['Dra. Ana Souza', 'Dr. Carlos Lima', 'Enf. Juliana Reis', 'Aux. Pedro Santos'];
 
 function boxes(prefixo: string, n: number) {
@@ -72,7 +73,7 @@ function demo(): Paciente[] {
   });
 
   const thor = base({
-    nome: 'Thor', especie: 'canina', raca: 'Golden Retriever', sexo: 'macho', castrado: true, idade: '6 anos', peso: 32.4,
+    petId: 'demo-p-thor', clienteId: 'demo-c-mariana', nome: 'Thor', especie: 'canina', raca: 'Golden Retriever', sexo: 'macho', castrado: true, idade: '6 anos', peso: 32.4,
     tutor: { nome: 'Mariana Alves', telefone: '(11) 98888-1111', email: 'mariana@email.com' }, boxId: 'C1',
     dataEntrada: horaCheia(-30), queixa: 'Vômitos repetidos e prostração há 2 dias, dor abdominal.',
     diagnosticos: ['Pancreatite aguda'], gravidade: 'atencao', altaPrevista: horaCheia(48),
@@ -87,7 +88,7 @@ function demo(): Paciente[] {
   thor.fluidos = [{ id: uid(), solucao: 'Ringer com lactato', taxaMlH: 95, volumeDia: 2280, equipo: 20, inicio: horaCheia(-28), ativo: true, aditivos: 'KCl 20 mEq/L' }];
 
   const luna = base({
-    nome: 'Luna', especie: 'felina', raca: 'SRD', sexo: 'femea', castrado: true, idade: '4 anos', peso: 4.2,
+    petId: 'demo-p-luna', clienteId: 'demo-c-rafael', nome: 'Luna', especie: 'felina', raca: 'SRD', sexo: 'femea', castrado: true, idade: '4 anos', peso: 4.2,
     tutor: { nome: 'Rafael Costa', telefone: '(11) 97777-2222' }, boxId: 'G2',
     dataEntrada: horaCheia(-50), queixa: 'Anorexia há 4 dias, apatia, icterícia.',
     diagnosticos: ['Lipidose hepática felina'], gravidade: 'critico', altaPrevista: horaCheia(96), alertas: 'Sonda esofágica — alimentação a cada 4 h',
@@ -101,7 +102,7 @@ function demo(): Paciente[] {
   luna.fluidos = [{ id: uid(), solucao: 'NaCl 0,9% (soro fisiológico)', taxaMlH: 12, volumeDia: 288, equipo: 60, inicio: horaCheia(-50), ativo: true, aditivos: 'KCl 28 mEq/L + Complexo B' }];
 
   const mel = base({
-    nome: 'Mel', especie: 'canina', raca: 'SRD', sexo: 'femea', idade: '4 meses', peso: 5.8,
+    petId: 'demo-p-mel', clienteId: 'demo-c-joao', nome: 'Mel', especie: 'canina', raca: 'SRD', sexo: 'femea', idade: '4 meses', peso: 5.8,
     tutor: { nome: 'João Pereira', telefone: '(11) 96666-3333' }, boxId: 'I1', isolamento: true,
     dataEntrada: horaCheia(-12), queixa: 'Diarreia sanguinolenta, vômitos, sem vacinação completa.',
     diagnosticos: ['Parvovirose'], gravidade: 'critico', altaPrevista: horaCheia(120),
@@ -116,7 +117,7 @@ function demo(): Paciente[] {
   mel.fluidos = [{ id: uid(), solucao: 'Ringer com lactato', taxaMlH: 30, volumeDia: 720, equipo: 60, inicio: horaCheia(-12), ativo: true, aditivos: 'Glicose 2,5% + KCl 20 mEq/L' }];
 
   const pipoca = base({
-    nome: 'Pipoca', especie: 'canina', raca: 'Shih-tzu', sexo: 'femea', castrado: true, idade: '9 anos', peso: 6.1,
+    petId: 'demo-p-pipoca', clienteId: 'demo-c-claudia', nome: 'Pipoca', especie: 'canina', raca: 'Shih-tzu', sexo: 'femea', castrado: true, idade: '9 anos', peso: 6.1,
     tutor: { nome: 'Cláudia Ramos', telefone: '(11) 95555-4444' }, boxId: 'C3',
     dataEntrada: horaCheia(-20), queixa: 'Secreção vaginal purulenta, poliúria/polidipsia. OVH terapêutica realizada.',
     diagnosticos: ['Piometra', 'Pós-operatório de OVH'], gravidade: 'estavel', altaPrevista: horaCheia(20), veterinario: EXEMPLO,
@@ -158,7 +159,12 @@ function demo(): Paciente[] {
 }
 
 function novoDB(comDemo = true): DB {
-  return { versao: 2, config: structuredClone(CONFIG_PADRAO), pacientes: comDemo ? demo() : [], usuarioAtual: '' };
+  const config = structuredClone(CONFIG_PADRAO);
+  if (comDemo) {
+    config.gestao = { fiscal: { ...GESTAO_PADRAO.fiscal, ativo: true } };
+    config.equipe = [{ id: 'demo-vet', nome: EXEMPLO, funcao: 'veterinario', crmv: 'CRMV-TO 0000', ativo: true }];
+  }
+  return { versao: 2, config, pacientes: comDemo ? demo() : [], usuarioAtual: comDemo ? EXEMPLO : '' };
 }
 
 /** Atualiza dados salvos por versões anteriores */
@@ -607,10 +613,14 @@ function StoreNuvem({ children }: { children: ReactNode }) {
   }, [removerLocal, salvarCache, atualizarContador, enviar]);
 
   const carregarHistorico = useCallback(async () => {
-    const { data, error } = await supabase.from('pacientes').select('id, versao, dados');
-    if (error) throw new Error(error.message);
-    (data as LinhaPaciente[]).forEach(receberPaciente);
-    return data.length;
+    let n = 0;
+    for (;;) {
+      const { data, error } = await supabase.from('pacientes').select('id, versao, dados').order('id').range(n, n + 499);
+      if (error) throw new Error(error.message);
+      (data as LinhaPaciente[]).forEach(receberPaciente);
+      n += data.length;
+      if (data.length < 500) return n;
+    }
   }, [receberPaciente]);
 
   const value = useMemo<Ctx>(

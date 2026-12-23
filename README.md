@@ -1,8 +1,24 @@
-# VetClin Internação — Sistema de Internação Veterinária
+# VetClin — Sistema de gestão para clínica veterinária
 
-Sistema web para gestão da **ala de internação** de clínicas e hospitais veterinários: mapa de boxes, prescrição com cálculo automático de dose, checagem de medicações por horário, monitoramento, calculadora de soro e boletim médico para o tutor.
+Sistema web completo: clientes e pets, agenda, prontuário, vacinas e retornos, vendas, caixa, estoque, financeiro, nota fiscal e **internação** com mapa de boxes, prescrição com cálculo automático de dose, checagem de medicações por horário, monitoramento, calculadora de soro e boletim médico para o tutor.
 
-## Funcionalidades
+## Gestão da clínica
+
+| Módulo | O que faz |
+| --- | --- |
+| **Clientes e pets** | Cadastro, ficha com consumo, dívidas e histórico; prontuário, peso, exames e arquivos. |
+| **Agenda** | Dia ou semana por profissional, recorrência, conflito de horário, confirmação por WhatsApp. |
+| **Atendimento** | Consulta com exame físico, diagnósticos, conduta e retorno; receitas, atestados e termos para imprimir. |
+| **Vacinas e retornos** | Vender ou aplicar vacina, vermífugo, carrapaticida, ração etc. já agenda o próximo aviso. Quando o pet renova, o aviso antigo some. |
+| **Clientes sumidos** | Quem não vem há 60, 90, 180 dias ou mais, com mensagem pronta no WhatsApp. |
+| **Vendas e caixa** | Balcão, comanda, orçamento, pacotes, parcelas, fiado, abertura e fechamento de caixa. |
+| **Nota fiscal** | NFC-e dos produtos (e NFS-e dos serviços, opcional) emitida sozinha quando todos os pagamentos da venda são marcados como recebidos. Usa a [Focus NFe](https://focusnfe.com.br). |
+| **Estoque** | Lotes e validade, estoque mínimo, sugestão de compra, uso interno, entrada pelo XML do fornecedor. |
+| **Financeiro** | Resultado, contas a pagar e receber, fluxo de caixa, comissões, itens mais vendidos. |
+| **Conta da internação** | Lança diárias e medicações aplicadas na comanda do paciente. |
+| **Importar dados** | Traz clientes, pets, produtos e vacinas de planilhas de outro sistema, sem duplicar. |
+
+## Internação
 
 | Módulo | O que faz |
 | --- | --- |
@@ -26,6 +42,7 @@ Sistema web para gestão da **ala de internação** de clínicas e hospitais vet
 npm install
 npm run dev        # desenvolvimento em http://localhost:5173
 npm run build      # gera a versão de produção em dist/
+npm test           # testes das regras; os de testes/ precisam de um Supabase local
 npm run build:single  # arquivo único de demonstração (dist-single/index.html)
 ```
 
@@ -35,7 +52,7 @@ Com as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas, o
 
 - **Login** por profissional (Supabase Auth), com “Esqueci minha senha”.
 - **Painel administrativo**: criar usuários, liberar/bloquear acesso, histórico de atividades (quem checou, prescreveu, deu alta) e backup.
-- **Níveis de acesso**: Administrador, Médico-veterinário e Auxiliar/Enfermagem. As regras valem também no banco (RLS + gatilhos em `supabase/schema.sql`), não só nas telas.
+- **Níveis de acesso**: Administrador, Médico-veterinário, Auxiliar/Enfermagem e Recepção/Caixa. As regras valem também no banco (RLS + gatilhos em `supabase/schema.sql`), não só nas telas.
 - **Tempo real**: todos os computadores e celulares veem as mudanças na hora.
 - **Modo sem internet**: o app fica instalado no aparelho (PWA), os dados ficam numa cópia local (IndexedDB) e as alterações são enviadas sozinhas quando a conexão volta, com mesclagem automática quando duas pessoas mexem no mesmo paciente.
 
@@ -47,10 +64,14 @@ Sem essas variáveis, o sistema roda em **modo demonstração**, com os dados s�
 
 ```
 src/
+  clinica/     gestão: regras, sincronização, importação, XML de compra e telas
   data/        bulário (medicamentos) e diagnósticos
   lib/         Supabase, mesclagem da sincronização, modo offline
   utils/       cálculos (dose, soro, KCl, CRI), boletim, impressão, formatação
   components/  modal, chips, calculadoras, checagem de dose, seletor de diagnóstico
   pages/       mapa, agenda, internação, pacientes, calculadoras, bulário, configurações
   pages/paciente/  abas da ficha do paciente
+netlify/       emissão das notas fiscais no servidor
+supabase/      tabelas, permissões e gatilhos
+testes/        testes contra um Supabase de verdade
 ```

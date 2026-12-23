@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { UserPlus, Pencil, RefreshCw, ShieldCheck, Stethoscope, HeartHandshake, Activity, Cloud, CloudOff, Users, Download, Search } from 'lucide-react';
+import { UserPlus, Pencil, RefreshCw, ShieldCheck, Stethoscope, HeartHandshake, ConciergeBell, Activity, Cloud, CloudOff, Users, Download, Search } from 'lucide-react';
 import { supabase, clienteSemSessao } from '../lib/supabase';
 import { useAuth, PAPEIS, type Papel, type Perfil } from '../auth';
 import { useStore, FUNCOES } from '../store';
 import { Abas, Badge, Campo, Chips, Modal, Stat, Vazio, useConfirmar, useToast } from '../components/ui';
 import { fmtDataHora, relativo } from '../utils/format';
 import type { Funcao } from '../types';
+import { useBackup } from '../clinica/backup';
+import { useDados } from '../clinica/dados';
 
 type Aba = 'usuarios' | 'atividades' | 'sistema';
 
-const ICONE_PAPEL: Record<Papel, typeof ShieldCheck> = { admin: ShieldCheck, veterinario: Stethoscope, auxiliar: HeartHandshake };
-const TOM_PAPEL: Record<Papel, 'roxo' | 'info' | 'ok'> = { admin: 'roxo', veterinario: 'info', auxiliar: 'ok' };
+const ICONE_PAPEL: Record<Papel, typeof ShieldCheck> = { admin: ShieldCheck, veterinario: Stethoscope, auxiliar: HeartHandshake, recepcao: ConciergeBell };
+const TOM_PAPEL: Record<Papel, 'roxo' | 'info' | 'ok' | 'alerta'> = { admin: 'roxo', veterinario: 'info', auxiliar: 'ok', recepcao: 'alerta' };
 
 interface FormUsuario {
   id?: string;
@@ -188,7 +190,7 @@ function Usuarios() {
                 {(Object.keys(PAPEIS) as Papel[]).map((k) => {
                   const I = ICONE_PAPEL[k];
                   return (
-                    <button type="button" key={k} className={`opcao-papel ${form.papel === k ? 'ativo' : ''}`} onClick={() => { set('papel', k); if (k === 'veterinario' || k === 'admin') { if (form.funcao === 'auxiliar') set('funcao', 'veterinario'); } else if (form.funcao === 'veterinario') set('funcao', 'auxiliar'); }}>
+                    <button type="button" key={k} className={`opcao-papel ${form.papel === k ? 'ativo' : ''}`} onClick={() => { set('papel', k); if (k === 'recepcao') set('funcao', 'recepcao'); else if (k === 'veterinario' || k === 'admin') { if (form.funcao === 'auxiliar') set('funcao', 'veterinario'); } else if (form.funcao === 'veterinario') set('funcao', 'auxiliar'); }}>
                       <I size={18} /><span><strong>{PAPEIS[k].r}</strong><small>{PAPEIS[k].desc}</small></span>
                     </button>
                   );
@@ -242,7 +244,7 @@ function Atividades() {
         {filtrada.map((a) => (
           <div key={a.id} className="item-simples">
             <span className="ativ-hora"><b>{fmtDataHora(a.criado_em)}</b><small className="muted">{relativo(new Date(a.criado_em), agora)}</small></span>
-            <span className="flex1"><b>{a.usuario_nome ?? 'Sistema'}</b> {a.acao}{a.paciente_nome && <> — <a href={`#/paciente/${a.paciente_id}`}>{a.paciente_nome}</a></>}</span>
+            <span className="flex1"><b>{a.usuario_nome ?? 'Sistema'}</b> {a.acao}{a.paciente_nome && <> — {a.paciente_id ? <a href={`#/paciente/${a.paciente_id}`}>{a.paciente_nome}</a> : a.paciente_nome}</>}</span>
           </div>
         ))}
       </div>
@@ -255,19 +257,13 @@ function Sistema() {
   const { db, sync, sincronizar, carregarHistorico } = useStore();
   const toast = useToast();
   const internados = db.pacientes.filter((p) => p.status === 'internado').length;
-  const exportar = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `vetclin-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const { exportar } = useBackup();
+  const { pendentes } = useDados();
   return (
     <div className="aba-conteudo">
       <div className="stats stats-4">
         <Stat rotulo={sync.online ? 'Conectado' : 'Sem internet'} valor={sync.online ? 'Online' : 'Offline'} icone={sync.online ? <Cloud /> : <CloudOff />} tom={sync.online ? 'ok' : 'alerta'} />
-        <Stat rotulo="Alterações aguardando envio" valor={sync.pendentes} icone={<RefreshCw />} tom={sync.pendentes ? 'alerta' : 'ok'} />
+        <Stat rotulo="Alterações aguardando envio" valor={sync.pendentes + pendentes} icone={<RefreshCw />} tom={sync.pendentes + pendentes ? 'alerta' : 'ok'} />
         <Stat rotulo="Pacientes neste aparelho" valor={db.pacientes.length} icone={<Users />} tom="info" />
         <Stat rotulo="Internados agora" valor={internados} icone={<Activity />} tom="info" />
       </div>
@@ -281,7 +277,7 @@ function Sistema() {
       </div>
       <div className="cartao">
         <h3 className="cartao-titulo">Backup</h3>
-        <p className="muted">Os dados ficam guardados no Supabase. O plano gratuito não guarda cópias automáticas, então baixe um backup em arquivo toda semana e guarde em local seguro (Google Drive, pendrive).</p>
+        <p className="muted">Os dados ficam guardados no Supabase. O plano gratuito não guarda cópias automáticas, então baixe um backup em arquivo toda semana e guarde em local seguro (Google Drive, pendrive). Ele leva cadastros, vendas, estoque, financeiro e internações; os arquivos anexados não vão junto. Para restaurar, use Configurações.</p>
         <button className="btn btn-secundario" onClick={exportar}><Download size={16} /> Baixar backup (.json)</button>
       </div>
     </div>

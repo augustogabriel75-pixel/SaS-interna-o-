@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js';
 import { NUVEM, supabase } from './lib/supabase';
 
-export type Papel = 'admin' | 'veterinario' | 'auxiliar';
+export type Papel = 'admin' | 'veterinario' | 'auxiliar' | 'recepcao';
 
 export interface Perfil {
   id: string;
@@ -18,9 +18,10 @@ export interface Perfil {
 }
 
 export const PAPEIS: Record<Papel, { r: string; desc: string }> = {
-  admin: { r: 'Administrador', desc: 'Acesso total: usuários, configurações, internação, prescrição e alta.' },
-  veterinario: { r: 'Médico-veterinário', desc: 'Interna, prescreve, ajusta soro, emite boletim e dá alta.' },
-  auxiliar: { r: 'Auxiliar / Enfermagem', desc: 'Vê os pacientes, checa medicações e registra monitoramento e anotações. Não prescreve nem dá alta.' },
+  admin: { r: 'Administrador', desc: 'Acesso total: usuários, configurações, financeiro, cancelamentos, internação e vendas.' },
+  veterinario: { r: 'Médico-veterinário', desc: 'Atende, interna, prescreve, dá alta, vende e movimenta o estoque. Não vê o financeiro.' },
+  auxiliar: { r: 'Auxiliar / Enfermagem', desc: 'Vê os pacientes, checa medicações e registra monitoramento e anotações. Não prescreve, não dá alta e não vende.' },
+  recepcao: { r: 'Recepção / Caixa', desc: 'Agenda, clientes, vendas, caixa, estoque, notas e retornos. Só consulta prontuário e internação.' },
 };
 
 export interface Permissoes {
@@ -36,6 +37,12 @@ export interface Permissoes {
   configurar: boolean;
   admin: boolean;
   excluirPaciente: boolean;
+  /** registrar atendimento, receita e atestado */
+  atender: boolean;
+  /** vendas, caixa, estoque e notas */
+  vender: boolean;
+  /** financeiro, cancelamento de vendas e exclusão de cadastros */
+  gerir: boolean;
 }
 
 export function permissoesDe(papel: Papel | 'local'): Permissoes {
@@ -47,12 +54,15 @@ export function permissoesDe(papel: Papel | 'local'): Permissoes {
     fluido: clinico,
     boletim: clinico,
     alta: clinico,
-    aplicar: true,
-    monitorar: true,
-    evolucao: true,
+    aplicar: papel !== 'recepcao',
+    monitorar: papel !== 'recepcao',
+    evolucao: papel !== 'recepcao',
     configurar: papel === 'admin' || papel === 'local',
     admin: papel === 'admin',
     excluirPaciente: papel === 'admin' || papel === 'local',
+    atender: clinico,
+    vender: papel !== 'auxiliar',
+    gerir: papel === 'admin' || papel === 'local',
   };
 }
 
