@@ -5,32 +5,47 @@ import { useStore } from '../store';
 import { Campo, useToast, useConfirmar } from '../components/ui';
 import { uid } from '../utils/format';
 import type { DB } from '../types';
+import { useDados } from '../clinica/dados';
+import { useBackup, type DocsClinica } from '../clinica/backup';
 
-export default function Configuracoes() {
-  const { db, atualizar, resetar, importar } = useStore();
+export function DadosClinica() {
+  const { db, atualizar } = useStore();
+  const c = db.config;
+  return (
+    <section className="cartao">
+      <h2 className="cartao-titulo">Clínica</h2>
+      <div className="grade-form g2">
+        <Campo rotulo="Nome da clínica / hospital"><input value={c.clinica} onChange={(e) => atualizar((d) => { d.config.clinica = e.target.value; })} /></Campo>
+        <Campo rotulo="Telefone / WhatsApp"><input value={c.telefone} onChange={(e) => atualizar((d) => { d.config.telefone = e.target.value; })} /></Campo>
+        <Campo rotulo="Endereço"><input value={c.endereco} onChange={(e) => atualizar((d) => { d.config.endereco = e.target.value; })} /></Campo>
+        <Campo rotulo="CRMV do responsável técnico" dica="Usado quando o veterinário não tem CRMV cadastrado"><input value={c.crmv} onChange={(e) => atualizar((d) => { d.config.crmv = e.target.value; })} /></Campo>
+      </div>
+    </section>
+  );
+}
+
+export function DadosBackup() {
+  const { resetar, importar } = useStore();
   const toast = useToast();
   const confirmar = useConfirmar();
   const arquivo = useRef<HTMLInputElement>(null);
-  const c = db.config;
-  const ocupados = new Set(db.pacientes.filter((p) => p.status === 'internado').map((p) => p.boxId));
-
-  const exportar = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `vetinterna-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  const { apagarTudoLocal } = useDados();
+  const { exportar, restaurarClinica } = useBackup();
+  const recomecar = async (comDemo: boolean) => {
+    resetar(comDemo);
+    await apagarTudoLocal();
+    setTimeout(() => { location.hash = '#/inicio'; location.reload(); }, 300);
   };
 
   const carregarArquivo = (f?: File) => {
     if (!f) return;
     f.text().then((t) => {
       try {
-        const d = JSON.parse(t) as DB;
+        const { clinica, ...d } = JSON.parse(t) as DB & { clinica?: DocsClinica };
         if (!d.config || !Array.isArray(d.pacientes)) throw new Error();
-        importar(d);
-        toast('Backup restaurado');
+        importar(d as DB);
+        const n = restaurarClinica(clinica ?? []);
+        toast(`Backup restaurado${n ? `: ${n} registro(s) da clínica` : ''}`);
       } catch {
         toast('Arquivo de backup inválido', 'erro');
       }
@@ -38,18 +53,31 @@ export default function Configuracoes() {
   };
 
   return (
+    <section className="cartao">
+      <h2 className="cartao-titulo">Dados e backup</h2>
+      <p className="muted">{NUVEM ? 'Os dados ficam no banco da clínica e uma cópia fica neste aparelho. O backup leva cadastros, vendas, estoque e internações; os arquivos anexados não vão junto.' : 'Os dados ficam salvos só neste navegador. Faça backups regulares.'}</p>
+      <div className="acoes">
+        <button className="btn btn-secundario" onClick={exportar}><Download size={16} /> Exportar backup</button>
+        <button className="btn btn-secundario" onClick={() => arquivo.current?.click()}><Upload size={16} /> Restaurar backup</button>
+        <input ref={arquivo} type="file" accept="application/json" hidden onChange={(e) => carregarArquivo(e.target.files?.[0])} />
+        {!NUVEM && <button className="btn btn-fantasma" onClick={async () => (await confirmar({ titulo: 'Recarregar dados de demonstração?', texto: 'Os dados atuais serão substituídos pelos de exemplo.', botao: 'Recarregar' })) && recomecar(true)}><RotateCcw size={16} /> Dados de demonstração</button>}
+        {!NUVEM && <button className="btn btn-perigo" onClick={async () => (await confirmar({ titulo: 'Apagar todos os dados?', texto: 'Clientes, vendas, estoque, pacientes e registros serão apagados. Exporte um backup antes, se precisar.', botao: 'Apagar tudo', perigo: true })) && recomecar(false)}><Trash2 size={16} /> Começar do zero</button>}
+      </div>
+    </section>
+  );
+}
+
+export default function Configuracoes() {
+  const { db, atualizar } = useStore();
+  const confirmar = useConfirmar();
+  const c = db.config;
+  const ocupados = new Set(db.pacientes.filter((p) => p.status === 'internado').map((p) => p.boxId));
+
+  return (
     <div className="pagina">
       <div className="pagina-cab"><div><h1>Configurações</h1><p className="sub">Dados da clínica e estrutura da internação</p></div></div>
 
-      <section className="cartao">
-        <h2 className="cartao-titulo">Clínica</h2>
-        <div className="grade-form g2">
-          <Campo rotulo="Nome da clínica / hospital"><input value={c.clinica} onChange={(e) => atualizar((d) => { d.config.clinica = e.target.value; })} /></Campo>
-          <Campo rotulo="Telefone / WhatsApp"><input value={c.telefone} onChange={(e) => atualizar((d) => { d.config.telefone = e.target.value; })} /></Campo>
-          <Campo rotulo="Endereço"><input value={c.endereco} onChange={(e) => atualizar((d) => { d.config.endereco = e.target.value; })} /></Campo>
-          <Campo rotulo="CRMV do responsável técnico" dica="Usado quando o veterinário não tem CRMV cadastrado"><input value={c.crmv} onChange={(e) => atualizar((d) => { d.config.crmv = e.target.value; })} /></Campo>
-        </div>
-      </section>
+      <DadosClinica />
 
       <section className="cartao linha-equipe">
         <div>
@@ -86,17 +114,7 @@ export default function Configuracoes() {
         <small className="muted">Boxes ocupados não podem ser removidos.</small>
       </section>
 
-      <section className="cartao">
-        <h2 className="cartao-titulo">Dados e backup</h2>
-        <p className="muted">Os dados ficam salvos neste navegador. Faça backups regulares.</p>
-        <div className="acoes">
-          <button className="btn btn-secundario" onClick={exportar}><Download size={16} /> Exportar backup</button>
-          <button className="btn btn-secundario" onClick={() => arquivo.current?.click()}><Upload size={16} /> Restaurar backup</button>
-          <input ref={arquivo} type="file" accept="application/json" hidden onChange={(e) => carregarArquivo(e.target.files?.[0])} />
-          {!NUVEM && <button className="btn btn-fantasma" onClick={async () => (await confirmar({ titulo: 'Recarregar dados de demonstração?', texto: 'Os dados atuais serão substituídos pelos pacientes de exemplo.', botao: 'Recarregar' })) && resetar(true)}><RotateCcw size={16} /> Dados de demonstração</button>}
-          {!NUVEM && <button className="btn btn-perigo" onClick={async () => (await confirmar({ titulo: 'Apagar todos os dados?', texto: 'Pacientes, prescrições e registros serão apagados. Exporte um backup antes, se precisar.', botao: 'Apagar tudo', perigo: true })) && resetar(false)}><Trash2 size={16} /> Começar do zero</button>}
-        </div>
-      </section>
+      <DadosBackup />
     </div>
   );
 }

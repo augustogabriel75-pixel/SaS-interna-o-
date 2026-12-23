@@ -137,6 +137,9 @@ export interface Paciente {
   pelagem?: string;
   microchip?: string;
   tutor: Tutor;
+  /** ligação com o cadastro da clínica */
+  petId?: string;
+  clienteId?: string;
   boxId: string | null;
   dataEntrada: string;
   altaPrevista?: string;
@@ -184,6 +187,11 @@ export interface Profissional {
   telefone?: string;
   email?: string;
   ativo: boolean;
+  /** cargo escolhido na clínica, quando não está entre as funções da internação */
+  cargo?: string;
+  /** nível de acesso e permissões (na nuvem ficam no perfil de login) */
+  papel?: 'admin' | 'veterinario' | 'auxiliar' | 'recepcao';
+  permissoes?: Record<string, boolean> | null;
 }
 
 export interface Config {
@@ -195,6 +203,8 @@ export interface Config {
   alas: Ala[];
   /** Medicamentos cadastrados pela própria clínica (bulário da clínica) */
   medicamentosClinica?: import('./data/medicamentos').Medicamento[];
+  /** Gestão da clínica: prazos, mensagens, taxas e nota fiscal */
+  gestao?: Partial<import('./clinica/tipos').ConfigGestao>;
 }
 
 export interface DB {

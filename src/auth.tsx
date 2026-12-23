@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js';
 import { NUVEM, supabase } from './lib/supabase';
 
-export type Papel = 'admin' | 'veterinario' | 'auxiliar';
+export type Papel = 'admin' | 'veterinario' | 'auxiliar' | 'recepcao';
 
 export interface Perfil {
   id: string;
@@ -14,13 +14,30 @@ export interface Perfil {
   especialidade: string | null;
   telefone: string | null;
   ativo: boolean;
+  /** o que a pessoa pode fazer, marcado um a um; vazio = o padrão do nível de acesso */
+  permissoes?: PermissoesMarcadas | null;
   criado_em?: string;
 }
 
+/** Permissões que o administrador liga e desliga em cada perfil */
+export type Permissao = 'atender' | 'internar' | 'monitorar' | 'vender' | 'estoque' | 'financeiro' | 'cancelar' | 'excluir';
+export type PermissoesMarcadas = Partial<Record<Permissao, boolean>>;
+export const PERMISSOES: Record<Permissao, { r: string; desc: string }> = {
+  vender: { r: 'Tickets e caixa', desc: 'Registrar e receber tickets, abrir o caixa, emitir notas, contas a receber e planos de saúde' },
+  estoque: { r: 'Produtos e estoque', desc: 'Cadastrar produtos e serviços, mudar preços, compras e fornecedores' },
+  atender: { r: 'Atendimento clínico', desc: 'Registrar consultas e emitir receitas e atestados' },
+  internar: { r: 'Internação: conduzir', desc: 'Internar, prescrever, emitir boletim e dar alta' },
+  monitorar: { r: 'Internação: acompanhar', desc: 'Checar medicações e registrar monitoramento' },
+  financeiro: { r: 'Financeiro e metas', desc: 'Ver faturamento, lucro, metas, comissões e contas a pagar' },
+  cancelar: { r: 'Cancelar tickets', desc: 'Cancelar ticket pago, desfazer recebimento e cancelar nota' },
+  excluir: { r: 'Excluir cadastros', desc: 'Apagar clientes, animais, atendimentos e documentos' },
+};
+
 export const PAPEIS: Record<Papel, { r: string; desc: string }> = {
-  admin: { r: 'Administrador', desc: 'Acesso total: usuários, configurações, internação, prescrição e alta.' },
-  veterinario: { r: 'Médico-veterinário', desc: 'Interna, prescreve, ajusta soro, emite boletim e dá alta.' },
-  auxiliar: { r: 'Auxiliar / Enfermagem', desc: 'Vê os pacientes, checa medicações e registra monitoramento e anotações. Não prescreve nem dá alta.' },
+  admin: { r: 'Administrador', desc: 'Acesso total: usuários, configurações, financeiro, cancelamentos, internação e vendas.' },
+  veterinario: { r: 'Médico-veterinário', desc: 'Atende, interna, prescreve, dá alta, vende e movimenta o estoque. Não vê o financeiro.' },
+  auxiliar: { r: 'Auxiliar / Enfermagem', desc: 'Vê os pacientes, checa medicações e registra monitoramento e anotações. Não prescreve, não dá alta e não vende.' },
+  recepcao: { r: 'Recepção / Caixa', desc: 'Agenda, clientes, vendas, caixa, estoque, notas e retornos. Só consulta prontuário e internação.' },
 };
 
 export interface Permissoes {
@@ -36,23 +53,39 @@ export interface Permissoes {
   configurar: boolean;
   admin: boolean;
   excluirPaciente: boolean;
+  /** registrar atendimento, receita e atestado */
+  atender: boolean;
+  /** tickets, caixa e notas */
+  vender: boolean;
+  /** produtos, serviços e compras */
+  estoque: boolean;
+  financeiro: boolean;
+  cancelar: boolean;
+  excluir: boolean;
 }
 
-export function permissoesDe(papel: Papel | 'local'): Permissoes {
-  const clinico = papel === 'admin' || papel === 'veterinario' || papel === 'local';
+/** O que cada nível de acesso faz quando nada foi marcado no perfil. A função pode() do banco segue a mesma tabela. */
+export function permissoesPadrao(papel: Papel | 'local'): Record<Permissao, boolean> {
+  const total = papel === 'admin' || papel === 'local';
+  const clinico = total || papel === 'veterinario';
+  return { atender: clinico, internar: clinico, monitorar: papel !== 'recepcao', vender: papel !== 'auxiliar', estoque: papel !== 'auxiliar', financeiro: total, cancelar: total, excluir: total };
+}
+
+export function permissoesDe(papel: Papel | 'local', marcadas?: PermissoesMarcadas | null): Permissoes {
+  const total = papel === 'admin' || papel === 'local';
+  const p = { ...permissoesPadrao(papel), ...(total ? {} : marcadas) };
   return {
-    internar: clinico,
-    editarPaciente: clinico,
-    prescrever: clinico,
-    fluido: clinico,
-    boletim: clinico,
-    alta: clinico,
-    aplicar: true,
-    monitorar: true,
-    evolucao: true,
-    configurar: papel === 'admin' || papel === 'local',
+    ...p,
+    editarPaciente: p.internar,
+    prescrever: p.internar,
+    fluido: p.internar,
+    boletim: p.internar,
+    alta: p.internar,
+    aplicar: p.monitorar,
+    evolucao: p.monitorar,
+    configurar: total,
     admin: papel === 'admin',
-    excluirPaciente: papel === 'admin' || papel === 'local',
+    excluirPaciente: total,
   };
 }
 
@@ -68,6 +101,8 @@ interface AuthCtx {
   sair: () => Promise<void>;
   recarregarPerfil: () => Promise<void>;
   encerrarRecuperacao: () => void;
+  /** demonstração: mostra o sistema como a pessoa escolhida no topo veria */
+  verComo: (x: { papel: Papel; permissoes?: PermissoesMarcadas | null } | null) => void;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -86,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessao, setSessao] = useState<Session | null>(null);
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [recuperacao, setRecuperacao] = useState(false);
+  const [local, setLocal] = useState<{ papel: Papel; permissoes?: PermissoesMarcadas | null } | null>(null);
 
   const buscarPerfil = useCallback(async (s: Session | null) => {
     if (!s) {
@@ -167,12 +203,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessao,
     perfil,
     recuperacao,
-    pode: permissoesDe(NUVEM ? (perfil?.ativo ? perfil.papel : 'auxiliar') : 'local'),
+    pode: NUVEM ? permissoesDe(perfil?.ativo ? perfil.papel : 'auxiliar', perfil?.ativo ? perfil.permissoes : null) : permissoesDe(local?.papel ?? 'local', local?.permissoes),
+    verComo: setLocal,
     entrar,
     sair,
     recarregarPerfil: () => buscarPerfil(sessao),
     encerrarRecuperacao: () => setRecuperacao(false),
-  }), [carregando, sessao, perfil, recuperacao, entrar, sair, buscarPerfil]);
+  }), [carregando, sessao, perfil, recuperacao, local, entrar, sair, buscarPerfil]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { StoreProvider } from './store';
 import { ToastProvider, ConfirmProvider } from './components/ui';
+import { DadosProvider } from './clinica/dados';
 import { AuthProvider, useAuth } from './auth';
 import { NUVEM } from './lib/supabase';
 import Login, { AguardandoLiberacao, Carregando, NovaSenha } from './pages/Login';
@@ -21,7 +22,9 @@ function Portao() {
   }
   return (
     <StoreProvider key={perfil?.id ?? 'local'}>
-      <App />
+      <DadosProvider>
+        <App />
+      </DadosProvider>
     </StoreProvider>
   );
 }

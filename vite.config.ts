@@ -12,9 +12,9 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['favicon.png'],
       manifest: {
-        name: 'VetClin Internação',
+        name: 'VetClin',
         short_name: 'VetClin',
-        description: 'Sistema de internação da VetClin Clínica Veterinária',
+        description: 'Sistema da VetClin Clínica Veterinária: agenda, prontuário, internação, vendas e estoque',
         lang: 'pt-BR',
         start_url: './',
         scope: './',
